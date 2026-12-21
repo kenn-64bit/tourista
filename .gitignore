@@ -1,0 +1,20 @@
+# Build output
+build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+# Local machine settings and secrets. Never commit these.
+local.properties
+*.jks
+*.keystore
+.env
+.env.*
+secrets.properties
+supabase.local.properties
+# Harness scratch
+.verify/
+# IDE
+.idea/
+*.iml
+.DS_Store
