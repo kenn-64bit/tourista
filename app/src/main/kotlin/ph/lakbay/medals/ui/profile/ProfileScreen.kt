@@ -172,7 +172,8 @@ fun ProfileScreen(
     if (confirmDelete && current != null) {
         DeleteDialog(
             name = current.displayName,
-            medals = Gallery.progress(entries).earned,
+            // No count while the list is not there: it would claim there is nothing to lose.
+            medals = entries.takeIf { it.isNotEmpty() }?.let { Gallery.progress(it).earned },
             busy = busy,
             onClose = { if (!busy) confirmDelete = false },
         ) {
@@ -276,7 +277,7 @@ private fun ProfileRow(
 @Composable
 private fun DeleteDialog(
     name: String,
-    medals: Int,
+    medals: Int?,
     busy: Boolean,
     onClose: () -> Unit,
     onDelete: () -> Unit,
@@ -286,7 +287,12 @@ private fun DeleteDialog(
     val matches = FormRules.sameName(typed, name)
     LakbayDialog(onClose = onClose) {
         Heading("Delete your account?", Modifier.padding(end = 48.dp), style = LakbayType.titleMd)
-        val removed = if (medals == 1) "1 medal" else "$medals medals"
+        val removed =
+            when (medals) {
+                null -> "medals"
+                1 -> "1 medal"
+                else -> "$medals medals"
+            }
         Text(
             "Your profile and $removed will be removed. This can’t be undone.",
             Modifier.padding(top = Space.s, bottom = Space.xl),
