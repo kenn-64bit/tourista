@@ -185,7 +185,7 @@ fun MapScreen(
 }
 
 /** Opens a maps app, or the web page when the phone has none. */
-private fun openDirections(
+internal fun openDirections(
     context: Context,
     entry: MedalEntry,
 ) {

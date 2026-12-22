@@ -39,5 +39,15 @@ object LandmarkSearch {
         zone: ZoneId,
     ): String = DateTimeFormatter.ofPattern("MMM d", Locale.US).format(Instant.ofEpochMilli(millis).atZone(zone))
 
+    /** "December 6, 2026", in the phone's time zone. */
+    fun longDate(
+        millis: Long,
+        zone: ZoneId,
+    ): String = DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.US).format(Instant.ofEpochMilli(millis).atZone(zone))
+
+    /** Collected medals oldest first, then the rest by landmark number: the order of the markers and the case. */
+    fun caseOrder(entries: List<MedalEntry>): List<MedalEntry> =
+        Gallery.medalCase(entries) + entries.filterNot { it.earned }.sortedBy { it.landmark.number }
+
     private fun plain(text: String) = text.trim().lowercase(Locale.ROOT).replace('’', '\'')
 }

@@ -46,6 +46,7 @@ import ph.lakbay.medals.ui.components.LakbayNavBar
 import ph.lakbay.medals.ui.components.NavItem
 import ph.lakbay.medals.ui.map.MapMemory
 import ph.lakbay.medals.ui.map.MapScreen
+import ph.lakbay.medals.ui.medals.MedalDetailScreen
 import ph.lakbay.medals.ui.medals.MedalsScreen
 import ph.lakbay.medals.ui.profile.ProfileScreen
 import ph.lakbay.medals.ui.scan.ScannerScreen
@@ -82,6 +83,8 @@ fun MainShell(
     var notice by remember { mutableStateOf<String?>(null) }
     val mapMemory = rememberSaveable(saver = MapMemory.Saver) { MapMemory() }
     val typing = WindowInsets.isImeVisible
+    var medalsTab by rememberSaveable { mutableIntStateOf(0) }
+    var openedMedal by rememberSaveable { mutableStateOf<String?>(null) }
 
     // The server decides what this person may see, so the list is asked for again each time the app comes back.
     LaunchedEffect(resumeTick, reload) {
@@ -124,6 +127,13 @@ fun MainShell(
                 onSignedOut = { onLeft(null) },
             )
         }
+        return
+    }
+
+    // The detail page covers the whole screen, with no navigation bar.
+    val opened = ready?.entries?.firstOrNull { it.id == openedMedal && it.earned }
+    if (opened != null) {
+        MedalDetailScreen(opened, onBack = { openedMedal = null })
         return
     }
 
@@ -177,7 +187,13 @@ fun MainShell(
                                     },
                                 )
                             } else {
-                                MedalsScreen(state.entries)
+                                MedalsScreen(
+                                    state.entries,
+                                    medalsTab,
+                                    onTab = { medalsTab = it },
+                                    onOpen = { openedMedal = it },
+                                    onOpenMap = { tab = Tab.MAP },
+                                )
                             }
                         }
                     }

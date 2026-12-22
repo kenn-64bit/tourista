@@ -9,15 +9,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ph.lakbay.core.LandmarkCatalogue
+import ph.lakbay.medals.ui.theme.LakbayTheme
 import java.io.IOException
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 
 private const val SOURCE_PX = 1024
 private const val LOCKED_ALPHA = 0.35f
@@ -54,6 +67,24 @@ internal fun sampleSizeFor(maxPx: Int): Int {
     return sample
 }
 
+private const val RIM_STEPS = 24
+
+/** The medal's own outline, [width] larger, drawn behind it: copies of its silhouette moved around a circle. */
+private fun DrawScope.drawRim(
+    medal: ImageBitmap,
+    width: Float,
+    color: Color,
+) {
+    val tint = ColorFilter.tint(color, BlendMode.SrcIn)
+    val box = IntSize(size.width.roundToInt(), size.height.roundToInt())
+    repeat(RIM_STEPS) { step ->
+        val angle = 2 * PI * step / RIM_STEPS
+        translate((cos(angle) * width).toFloat(), (sin(angle) * width).toFloat()) {
+            drawImage(medal, dstSize = box, colorFilter = tint)
+        }
+    }
+}
+
 /**
  * A flat medal image. Locked medals are grey and faint (spec section 4).
  * Flipping is added with the medal case screen.
@@ -66,6 +97,7 @@ fun MedalImage(
     locked: Boolean = false,
     contentDescription: String? = null,
     maxPx: Int = 512,
+    rim: Dp = 0.dp,
 ) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(null, landmarkId, back, maxPx) {
@@ -76,10 +108,17 @@ fun MedalImage(
         Box(modifier)
         return
     }
+    val rimColor = LakbayTheme.colors.accent
+    val edged =
+        if (rim <= 0.dp) {
+            modifier
+        } else {
+            modifier.drawBehind { drawRim(loaded, rim.toPx(), rimColor) }
+        }
     Image(
         bitmap = loaded,
         contentDescription = contentDescription,
-        modifier = if (locked) modifier.alpha(LOCKED_ALPHA) else modifier,
+        modifier = if (locked) edged.alpha(LOCKED_ALPHA) else edged,
         colorFilter = if (locked) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
     )
 }
