@@ -113,6 +113,13 @@ object PinColors {
     val selectedRing = Palette.Pink
 }
 
+/** The scanner is jet in both modes (design section 6.6), and the reveal flashes white. */
+object FixedColors {
+    val scanner = Palette.Jet
+    val onScanner = Palette.White
+    val flash = Palette.White
+}
+
 val LightColors =
     LakbayColors(
         isDark = false,

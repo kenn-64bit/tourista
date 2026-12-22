@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,6 +43,10 @@ import ph.lakbay.core.gallery.MedalEntry
 import ph.lakbay.medals.ui.admin.ManageLandmarksScreen
 import ph.lakbay.medals.ui.components.LakbayNavBar
 import ph.lakbay.medals.ui.components.NavItem
+import ph.lakbay.medals.ui.components.Toast
+import ph.lakbay.medals.ui.components.ToastHost
+import ph.lakbay.medals.ui.components.ToastKind
+import ph.lakbay.medals.ui.components.ToastState
 import ph.lakbay.medals.ui.map.MapMemory
 import ph.lakbay.medals.ui.map.MapScreen
 import ph.lakbay.medals.ui.medals.MedalDetailScreen
@@ -80,7 +83,12 @@ fun MainShell(
     var loaded by remember { mutableStateOf<Loaded>(Loaded.Loading) }
     var managing by rememberSaveable { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
-    var notice by remember { mutableStateOf<String?>(null) }
+    val toasts = remember { ToastState() }
+    // The name on the reveal's card. The email stands in until the profile arrives.
+    val collector by produceState(email, email) {
+        val result = withContext(Dispatchers.IO) { api.profile() }
+        if (result is ApiResult.Ok) value = result.value.displayName
+    }
     val mapMemory = rememberSaveable(saver = MapMemory.Saver) { MapMemory() }
     val typing = WindowInsets.isImeVisible
     var medalsTab by rememberSaveable { mutableIntStateOf(0) }
@@ -106,13 +114,21 @@ fun MainShell(
         ScannerScreen(
             api,
             ready.entries,
-            onAwarded = {
-                reload++
-                tab = Tab.MEDALS
-            },
-            onClose = {
-                notice = it
+            collector = collector,
+            onChanged = { reload++ },
+            onClose = { message ->
+                message?.let { toasts.show(Toast(ToastKind.INFO, it)) }
                 scanning = false
+            },
+            onRevealDone = { id, viewCase ->
+                scanning = false
+                tab = Tab.MEDALS
+                medalsTab = if (viewCase) 1 else 0
+                val won = ready.entries.firstOrNull { it.id == id }
+                if (!viewCase && won != null) {
+                    val added = "${won.landmark.name} added"
+                    toasts.show(Toast(ToastKind.MEDAL, added, "View", id) { openedMedal = id })
+                }
             },
         )
         return
@@ -138,18 +154,10 @@ fun MainShell(
     }
 
     Column(Modifier.fillMaxSize()) {
-        notice?.let { message ->
-            Text(
-                message,
-                Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .then(if (notice == null) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars))
                 // The map draws under the status bar; its own controls keep clear of it.
                 .then(
                     if (tab == Tab.MAP && loaded is Loaded.Ready) {
@@ -181,10 +189,7 @@ fun MainShell(
                                 MapScreen(
                                     state.entries,
                                     mapMemory,
-                                    onScan = {
-                                        notice = null
-                                        scanning = true
-                                    },
+                                    onScan = { scanning = true },
                                 )
                             } else {
                                 MedalsScreen(
@@ -199,6 +204,7 @@ fun MainShell(
                     }
                 }
             }
+            ToastHost(toasts, Modifier.align(Alignment.BottomCenter))
         }
         // The keyboard covers the bar, so it is left out while typing.
         if (!typing) LakbayNavBar(NavItem.valueOf(tab.name), { tab = Tab.valueOf(it.name) })

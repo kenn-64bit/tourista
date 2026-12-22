@@ -22,8 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import ph.lakbay.core.LandmarkCatalogue
 import ph.lakbay.core.MedalShape
+import ph.lakbay.core.api.CatalogueLandmark
+import ph.lakbay.core.gallery.MedalEntry
 import ph.lakbay.medals.ui.components.ButtonKind
 import ph.lakbay.medals.ui.components.LakbayButton
 import ph.lakbay.medals.ui.components.LakbayNavBar
@@ -36,14 +40,33 @@ import ph.lakbay.medals.ui.components.Toast
 import ph.lakbay.medals.ui.components.ToastHost
 import ph.lakbay.medals.ui.components.ToastKind
 import ph.lakbay.medals.ui.components.ToastState
+import ph.lakbay.medals.ui.reveal.MedalRevealScreen
+import ph.lakbay.medals.ui.reveal.RevealFacts
+import ph.lakbay.medals.ui.scan.ScanBlocked
+import ph.lakbay.medals.ui.scan.ScanHeader
+import ph.lakbay.medals.ui.scan.ScanSheet
+import ph.lakbay.medals.ui.scan.ScanWindow
+import ph.lakbay.medals.ui.theme.FixedColors
 import ph.lakbay.medals.ui.theme.LakbayTheme
 
-/** Debug-only test screen for the shared parts of the design. */
+/**
+ * Debug-only test screen for the shared parts of the design. Start it with `--es screen reveal`, `checking`,
+ * `refused` or `blocked` to see those states, which need a real marker or a refused permission in the app.
+ */
 class ComponentsPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { LakbayTheme { ComponentsPreview() } }
+        val screen = intent.getStringExtra("screen")
+        setContent {
+            LakbayTheme {
+                when (screen) {
+                    "reveal" -> RevealPreview()
+                    "checking", "refused", "blocked" -> ScanPreview(screen)
+                    else -> ComponentsPreview()
+                }
+            }
+        }
     }
 }
 
@@ -80,5 +103,77 @@ private fun ComponentsPreview() {
             ToastHost(toasts, Modifier.align(Alignment.BottomCenter))
         }
         LakbayNavBar(nav, { nav = it })
+    }
+}
+
+@Composable
+private fun RevealPreview() {
+    val mark = LandmarkCatalogue.byId("sky-ranch") ?: return
+    val server =
+        CatalogueLandmark(
+            id = mark.id,
+            regionId = mark.regionId,
+            name = mark.name,
+            town = mark.town,
+            description = mark.description,
+            latitude = mark.latitude,
+            longitude = mark.longitude,
+            radiusMetres = mark.radiusMetres,
+            sortOrder = mark.number,
+            open = true,
+            earned = true,
+            earnedAtMillis = null,
+            enabled = null,
+            regionEnabled = null,
+        )
+    val shapes = LandmarkCatalogue.landmarks.map { it.shape }
+    Box(Modifier.fillMaxSize().background(LakbayTheme.colors.background)) {
+        MedalRevealScreen(
+            RevealFacts(MedalEntry(mark, server), shapes, 3, "Preview Person", "Received today"),
+            onClose = {},
+            onViewCase = {},
+        )
+    }
+}
+
+@Composable
+private fun ScanPreview(screen: String) {
+    if (screen == "blocked") {
+        Box(Modifier.fillMaxSize().background(LakbayTheme.colors.background)) {
+            ScanBlocked("Lakbay can’t use your camera", "Turn on Camera in your phone settings.", {}, {})
+        }
+        return
+    }
+    Box(Modifier.fillMaxSize().background(FixedColors.scanner)) {
+        val side = with(LocalDensity.current) { 240.dp.toPx() }
+        val left = with(LocalDensity.current) { 75.dp.toPx() }
+        ScanWindow(left, with(LocalDensity.current) { 218.dp.toPx() }, side)
+        ScanHeader(
+            if (screen ==
+                "checking"
+            ) {
+                "Code found"
+            } else {
+                "Point the camera at the code on the marker"
+            },
+            false,
+            {},
+            {},
+        )
+        val checking = screen == "checking"
+        ScanSheet(
+            icon = if (checking) null else "error-circle",
+            title = if (checking) "Checking your code" else "This isn’t a Lakbay code",
+            body =
+                if (checking) {
+                    "This can take up to 10 seconds on a weak signal. Keep Lakbay open."
+                } else {
+                    "Look for the marker with the Lakbay name, usually near the entrance."
+                },
+            button = if (checking) "Cancel" else "Scan again",
+            onButton = {},
+            modifier = Modifier.align(Alignment.BottomCenter),
+            kind = if (checking) ButtonKind.SECOND else ButtonKind.MAIN,
+        )
     }
 }

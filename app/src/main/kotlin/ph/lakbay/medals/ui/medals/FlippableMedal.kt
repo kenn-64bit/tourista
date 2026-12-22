@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +39,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -72,23 +74,25 @@ private val ACROSS = Offset(0.927f, 0.375f)
 
 /** The shine as it shows now: it follows the phone's tilt, or a dragging finger where there is no sensor. */
 @Composable
-private fun rememberShine(): Pair<ShinePoint, Modifier> {
+private fun rememberShine(hint: Boolean): Pair<ShinePoint, Modifier> {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val still = reducedMotion()
     var shown by remember { mutableStateOf(ShinePoint.REST) }
     val target = remember { arrayOf(ShinePoint.REST) }
-    var hinting by remember { mutableStateOf(!still) }
+    var hinting by remember { mutableStateOf(hint && !still) }
     val manager = remember { context.getSystemService(Context.SENSOR_SERVICE) as SensorManager }
     val sensor = remember { manager.getDefaultSensor(Sensor.TYPE_GRAVITY) }
 
     if (!still) {
-        LaunchedEffect(Unit) {
-            delay(HINT_AFTER_MS)
-            target[0] = ShinePoint(1f, 0f)
-            delay(HINT_BACK_MS)
-            target[0] = ShinePoint.REST
-            hinting = false
+        if (hint) {
+            LaunchedEffect(Unit) {
+                delay(HINT_AFTER_MS)
+                target[0] = ShinePoint(1f, 0f)
+                delay(HINT_BACK_MS)
+                target[0] = ShinePoint.REST
+                hinting = false
+            }
         }
         LaunchedEffect(lifecycle) {
             // Only while the page is on screen.
@@ -148,6 +152,16 @@ private fun DrawScope.gloss(
     )
 }
 
+/** What the reveal adds to the medal while it plays. Each is read while drawing, so a frame costs no layout. */
+class MedalMotion(
+    /** An extra turn about the vertical axis, in degrees. */
+    val spin: () -> Float = { 0f },
+    /** The one-off gleam as a CSS background position, or null when there is none. */
+    val gleam: () -> Float? = { null },
+    /** How strongly the tilt shine shows, 0 to 1. */
+    val shine: () -> Float = { 1f },
+)
+
 /**
  * A collected medal that leans and shines as the phone tilts, and turns over when tapped. Both sides are flat images
  * turned about the vertical axis, so there is no 3D model.
@@ -157,6 +171,10 @@ fun FlippableMedal(
     landmarkId: String,
     name: String,
     modifier: Modifier = Modifier,
+    rim: Dp = 4.dp,
+    motion: MedalMotion = remember { MedalMotion() },
+    hint: Boolean = true,
+    enabled: Boolean = true,
 ) {
     var flipped by rememberSaveable(landmarkId) { mutableStateOf(false) }
     val still = reducedMotion()
@@ -165,9 +183,10 @@ fun FlippableMedal(
         if (still) snap() else tween(Motion.FLIP_MS, easing = Motion.flip),
         label = "flip",
     )
-    val (shine, drag) = rememberShine()
+    val (shine, drag) = rememberShine(hint)
     val distance = 11f * LocalDensity.current.density
-    val back = turn > 90f
+    // Which side faces the person.
+    val back by remember(motion) { derivedStateOf { (turn + motion.spin()).mod(360f) in 90f..270f } }
     val label =
         if (flipped) "$name medal, back. Flip to the front" else "$name medal, front. Flip to see the back"
 
@@ -175,11 +194,11 @@ fun FlippableMedal(
         modifier
             .then(drag)
             .graphicsLayer {
-                rotationY = turn + if (still) 0f else shine.leanAcross
-                rotationX = if (still) 0f else shine.leanUp
+                rotationY = turn + motion.spin() + if (still) 0f else shine.leanAcross * motion.shine()
+                rotationX = if (still) 0f else shine.leanUp * motion.shine()
                 cameraDistance = distance
             }.semantics { contentDescription = label }
-            .clickable(role = Role.Button) { flipped = !flipped },
+            .clickable(enabled = enabled, role = Role.Button) { flipped = !flipped },
     ) {
         Box(
             Modifier
@@ -191,10 +210,11 @@ fun FlippableMedal(
                 }.drawWithContent {
                     drawContent()
                     val travel = shine.travel
+                    val strength = motion.shine()
                     if (back) {
-                        gloss(50f + 35f * travel, BACK_GLOSS)
+                        gloss(50f + 35f * travel, BACK_GLOSS * strength)
                     } else {
-                        gloss(50f - 35f * travel, FRONT_GLOSS)
+                        gloss(50f - 35f * travel, FRONT_GLOSS * strength)
                         val middle = Offset(size.width / 2, size.height * PICTURE_DOWN)
                         val picture =
                             Path().apply {
@@ -203,7 +223,8 @@ fun FlippableMedal(
                                         .Rect(middle, size.width * PICTURE_RADIUS),
                                 )
                             }
-                        clipPath(picture) { gloss(50f + 32f * travel, PICTURE_GLOSS) }
+                        clipPath(picture) { gloss(50f + 32f * travel, PICTURE_GLOSS * strength) }
+                        motion.gleam()?.let { gloss(it, 1f) }
                     }
                 },
         ) {
@@ -212,7 +233,7 @@ fun FlippableMedal(
                 Modifier.fillMaxSize().padding(RIM_ROOM_DP.dp),
                 back = back,
                 maxPx = 1024,
-                rim = 4.dp,
+                rim = rim,
             )
         }
     }
