@@ -65,6 +65,7 @@ import ph.lakbay.core.scan.ScanGeometry
 import ph.lakbay.core.scan.ScanMessages
 import ph.lakbay.core.scan.ScanSquare
 import ph.lakbay.core.scan.ViewPoint
+import ph.lakbay.medals.ui.theme.LightSystemBarIcons
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -113,6 +114,7 @@ fun ScannerScreen(
         }
     LaunchedEffect(Unit) { if (!granted) ask.launch(PERMISSIONS) }
     BackHandler { onClose(null) }
+    LightSystemBarIcons()
     if (!granted) {
         Box(Modifier.fillMaxSize().background(Color.Black))
         return

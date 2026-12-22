@@ -9,7 +9,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -18,6 +21,18 @@ import androidx.core.view.WindowCompat
 import ph.lakbay.medals.LakbayApp
 
 private val LocalLakbayColors = staticCompositionLocalOf { LightColors }
+
+private val LocalBarsOverDark = staticCompositionLocalOf { mutableStateOf(false) }
+
+/** For a screen that is dark in both modes (the scanner): the system bar icons stay light while it is shown. */
+@Composable
+fun LightSystemBarIcons() {
+    val overDark = LocalBarsOverDark.current
+    DisposableEffect(overDark) {
+        overDark.value = true
+        onDispose { overDark.value = false }
+    }
+}
 
 /** The color roles of the mode on screen. */
 object LakbayTheme {
@@ -102,19 +117,21 @@ fun LakbayTheme(content: @Composable () -> Unit) {
         }
     val colors = if (dark) DarkColors else LightColors
 
-    // Status and navigation bar icons are dark on bone and light on jet.
+    // Status and navigation bar icons are dark on bone and light on jet or on the scanner.
+    val overDark = remember { mutableStateOf(false) }
+    val darkIcons = !dark && !overDark.value
     val view = LocalView.current
     val window = (view.context as? Activity)?.window
     if (window != null) {
         SideEffect {
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !dark
-                isAppearanceLightNavigationBars = !dark
+                isAppearanceLightStatusBars = darkIcons
+                isAppearanceLightNavigationBars = darkIcons
             }
         }
     }
 
-    CompositionLocalProvider(LocalLakbayColors provides colors) {
+    CompositionLocalProvider(LocalLakbayColors provides colors, LocalBarsOverDark provides overDark) {
         MaterialTheme(colorScheme = materialColors(colors), typography = MaterialType, content = content)
     }
 }

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -127,7 +129,7 @@ fun MainShell(
         notice?.let { message ->
             Text(
                 message,
-                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.statusBarsPadding().padding(horizontal = 16.dp, vertical = 8.dp),
                 color = MaterialTheme.colorScheme.error,
             )
         }
@@ -135,6 +137,7 @@ fun MainShell(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .then(if (notice == null) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars))
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                 .consumeWindowInsets(WindowInsets.navigationBars),
         ) {
