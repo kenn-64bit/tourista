@@ -38,6 +38,7 @@ import ph.lakbay.core.api.LakbayApi
 import ph.lakbay.core.auth.plainMessage
 import ph.lakbay.core.gallery.Gallery
 import ph.lakbay.core.gallery.MedalEntry
+import ph.lakbay.medals.ui.admin.ManageLandmarksScreen
 import ph.lakbay.medals.ui.map.MapScreen
 import ph.lakbay.medals.ui.medals.MedalsScreen
 import ph.lakbay.medals.ui.profile.ProfileScreen
@@ -74,6 +75,7 @@ fun MainShell(
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
     var reload by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Loaded>(Loaded.Loading) }
+    var managing by rememberSaveable { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
 
@@ -109,6 +111,18 @@ fun MainShell(
         return
     }
 
+    if (managing) {
+        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            ManageLandmarksScreen(
+                api,
+                onBack = { managing = false },
+                onChanged = { reload++ },
+                onSignedOut = { onLeft(null) },
+            )
+        }
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
         notice?.let { message ->
             Text(
@@ -126,7 +140,7 @@ fun MainShell(
         ) {
             when (tab) {
                 Tab.PROFILE -> {
-                    ProfileScreen(api, email, onLeft)
+                    ProfileScreen(api, email, onLeft, onManage = { managing = true })
                 }
 
                 else -> {

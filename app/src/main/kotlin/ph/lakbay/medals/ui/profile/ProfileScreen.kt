@@ -41,14 +41,15 @@ const val NOTICE_SIGNED_OUT = "You are signed out."
 const val NOTICE_DELETED = "Your account and all its medals were deleted."
 
 /**
- * Profile (spec section 5): who you are, sign out and delete account. "Manage landmarks" for admins arrives with the
- * admin screens. [onLeft] is called with the sentence to show on the sign-in screen.
+ * Profile (spec section 5): who you are, sign out and delete account, and Manage landmarks for admins ([onManage]).
+ * [onLeft] is called with the sentence to show on the sign-in screen.
  */
 @Composable
 fun ProfileScreen(
     api: LakbayApi,
     email: String,
     onLeft: (String?) -> Unit,
+    onManage: () -> Unit = {},
 ) {
     var attempt by remember { mutableIntStateOf(0) }
     var profile by remember { mutableStateOf<Profile?>(null) }
@@ -89,6 +90,9 @@ fun ProfileScreen(
         problem?.let {
             Text(it, color = MaterialTheme.colorScheme.error)
             if (profile == null) TextButton(onClick = { attempt++ }) { Text("Try again") }
+        }
+        if (profile?.isAdmin == true) {
+            OutlinedButton(onClick = onManage, modifier = Modifier.fillMaxWidth()) { Text("Manage landmarks") }
         }
         Button(
             onClick = {
