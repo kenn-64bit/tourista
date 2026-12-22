@@ -2,7 +2,6 @@ package ph.lakbay.medals.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -41,8 +40,8 @@ fun loadMedalBitmap(
             .open(path)
             .use { BitmapFactory.decodeStream(it, null, options) }
             ?.asImageBitmap()
-    } catch (e: IOException) {
-        Log.w("MedalImage", "Could not load $path", e)
+    } catch (_: IOException) {
+        // A missing or unreadable file draws nothing. The asset tests catch a missing file before release.
         null
     }
 }

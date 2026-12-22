@@ -1,0 +1,153 @@
+package ph.lakbay.medals.ui.shell
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.Button
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import ph.lakbay.core.api.ApiError
+import ph.lakbay.core.api.ApiResult
+import ph.lakbay.core.api.LakbayApi
+import ph.lakbay.core.auth.plainMessage
+import ph.lakbay.core.gallery.Gallery
+import ph.lakbay.core.gallery.MedalEntry
+import ph.lakbay.medals.ui.map.MapScreen
+import ph.lakbay.medals.ui.medals.MedalsScreen
+import ph.lakbay.medals.ui.profile.ProfileScreen
+
+private enum class Tab(
+    val label: String,
+) {
+    MAP("Map"),
+    MEDALS("Medals"),
+    PROFILE("Profile"),
+}
+
+private sealed interface Loaded {
+    data object Loading : Loaded
+
+    data class Ready(
+        val entries: List<MedalEntry>,
+    ) : Loaded
+
+    data class Failed(
+        val message: String,
+    ) : Loaded
+}
+
+/** The signed-in app: Map, Medals and Profile. The scanner joins in the next step. */
+@Composable
+fun MainShell(
+    api: LakbayApi,
+    email: String,
+    resumeTick: Int,
+    onLeft: (String?) -> Unit,
+) {
+    var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    var reload by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf<Loaded>(Loaded.Loading) }
+
+    // The server decides what this person may see, so the list is asked for again each time the app comes back.
+    LaunchedEffect(resumeTick, reload) {
+        when (val result = withContext(Dispatchers.IO) { api.catalogue() }) {
+            is ApiResult.Ok -> {
+                loaded = Loaded.Ready(Gallery.entries(result.value))
+            }
+
+            is ApiResult.Failure -> {
+                if (result.error == ApiError.NOT_SIGNED_IN) onLeft(null)
+                // Keep showing what we already had when a refresh fails.
+                if (loaded !is Loaded.Ready) loaded = Loaded.Failed(result.error.plainMessage())
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                .consumeWindowInsets(WindowInsets.navigationBars),
+        ) {
+            when (tab) {
+                Tab.PROFILE -> {
+                    ProfileScreen(api, email, onLeft)
+                }
+
+                else -> {
+                    when (val state = loaded) {
+                        Loaded.Loading -> {
+                            Centered("Loading…")
+                        }
+
+                        is Loaded.Failed -> {
+                            Failure(state.message) { reload++ }
+                        }
+
+                        is Loaded.Ready -> {
+                            if (tab == Tab.MAP) MapScreen(state.entries, onScan = null) else MedalsScreen(state.entries)
+                        }
+                    }
+                }
+            }
+        }
+        NavigationBar {
+            for (item in Tab.entries) {
+                NavigationBarItem(
+                    selected = tab == item,
+                    onClick = { tab = item },
+                    icon = {},
+                    label = { Text(item.label) },
+                    alwaysShowLabel = true,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Centered(text: String) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text) }
+}
+
+@Composable
+private fun Failure(
+    message: String,
+    retry: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(message, textAlign = TextAlign.Center)
+        Button(onClick = retry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
+    }
+}

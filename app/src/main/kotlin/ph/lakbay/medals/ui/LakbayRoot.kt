@@ -16,7 +16,7 @@ import kotlinx.coroutines.withContext
 import ph.lakbay.core.api.LakbayApi
 import ph.lakbay.core.api.Session
 import ph.lakbay.medals.ui.auth.AuthHost
-import ph.lakbay.medals.ui.profile.ProfileScreen
+import ph.lakbay.medals.ui.shell.MainShell
 
 /**
  * Decides between the account screens and the signed-in app. [resumeTick] changes every time the app comes back to
@@ -51,7 +51,7 @@ fun LakbayRoot(
                 session = it
             }
         } else {
-            ProfileScreen(api, current.email) { next ->
+            MainShell(api, current.email, resumeTick) { next ->
                 epoch++
                 notice = next
                 session = null
