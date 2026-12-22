@@ -95,6 +95,8 @@ data class StationSetup(
 /**
  * Everything the visitor app asks of the server. Calls block, so callers run them off the main thread.
  * Real implementation: Supabase (spec section 9). Debug builds can use the offline demo implementation.
+ * No call may throw: every failure, including a lost connection, comes back as [ApiResult.Failure] (or null for
+ * [currentSession]), because the screens do not catch exceptions.
  */
 interface LakbayApi {
     fun currentSession(): Session?
