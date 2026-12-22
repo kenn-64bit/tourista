@@ -47,3 +47,19 @@ tasks.register<JavaExec>("ktlintCheck") {
             .orElse(listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**"))
     args(listOf("--relative", "--reporter=plain") + files.get())
 }
+
+// Manual only: rewrites files to match the style. The verifier never runs this.
+tasks.register<JavaExec>("ktlintFormat") {
+    group = "formatting"
+    description = "Fixes Kotlin code style with ktlint."
+    classpath = ktlint
+    mainClass.set("com.pinterest.ktlint.Main")
+    workingDir = rootDir
+    val files =
+        providers
+            .gradleProperty("ktlintFiles")
+            .map { it.split(",") }
+            .orElse(listOf("**/src/**/*.kt", "**/*.gradle.kts", "!**/build/**"))
+    args(listOf("--relative", "-F") + files.get())
+    isIgnoreExitValue = true
+}
