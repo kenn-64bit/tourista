@@ -62,6 +62,7 @@ fun LakbayTextField(
     ime: ImeAction = ImeAction.Next,
     onDone: () -> Unit = {},
     onLeave: () -> Unit = {},
+    hint: String? = null,
 ) {
     val colors = LakbayTheme.colors
     var shown by rememberSaveable { mutableStateOf(false) }
@@ -71,6 +72,7 @@ fun LakbayTextField(
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = LakbayType.fieldLabel, color = colors.textPrimary)
+        if (hint != null) Text(hint, style = LakbayType.caption, color = colors.textSecondary)
         BasicTextField(
             value = value,
             onValueChange = onChange,

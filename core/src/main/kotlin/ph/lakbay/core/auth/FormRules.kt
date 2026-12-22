@@ -52,4 +52,10 @@ object FormRules {
         val digits = code.filterNot { it.isWhitespace() }
         return digits.length in 6..10 && digits.all { it in '0'..'9' }
     }
+
+    /** Whether what was typed to confirm a deletion is the username, ignoring capitals and outer spaces. */
+    fun sameName(
+        typed: String,
+        name: String,
+    ): Boolean = name.isNotBlank() && typed.trim().equals(name.trim(), ignoreCase = true)
 }

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import ph.lakbay.medals.ui.theme.Corners
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.medals.ui.theme.LakbayType
@@ -100,6 +101,10 @@ fun LakbayDialog(
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            // Lets the scrim reach behind the system bars too.
+            window?.let { WindowCompat.enableEdgeToEdge(it) }
+            // Without this the system paints an opaque black bar over the scrim.
+            window?.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         }
         Box(

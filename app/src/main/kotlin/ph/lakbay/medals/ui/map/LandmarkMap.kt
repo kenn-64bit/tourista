@@ -104,31 +104,16 @@ fun LandmarkMap(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current.density
     val colors = LakbayTheme.colors.map
     val currentEntries by rememberUpdatedState(entries)
     val currentTap by rememberUpdatedState(onTap)
     val currentGroup by rememberUpdatedState(onGroup)
-    val view =
-        remember {
-            MapLibre.getInstance(context)
-            MapView(
-                context,
-                MapLibreMapOptions
-                    .createFromAttributes(context)
-                    .foregroundLoadColor(colors.water.toArgb())
-                    // Drawn as an ordinary view, so it layers with the sheets and keeps its true colors.
-                    .textureMode(true),
-            )
-        }
+    val view = rememberMapView(colors.water.toArgb())
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
 
-    DisposableEffect(view, lifecycle) {
-        // Android's focus highlight would gray the whole map. The zoom buttons show keyboard focus instead.
-        view.defaultFocusHighlightEnabled = false
-        view.onCreate(null as Bundle?)
+    LaunchedEffect(view) {
         view.getMapAsync { ready ->
             tune(ready, density)
             frame(ready, currentEntries, handle, density)
@@ -136,6 +121,46 @@ fun LandmarkMap(
             handle.map = ready
             map = ready
         }
+    }
+    DisposableEffect(handle) { onDispose { handle.map = null } }
+
+    // A new style for the other mode drops the pins, so they are put back once it has loaded.
+    map?.let { ready ->
+        LaunchedEffect(ready, colors) {
+            style = null
+            ready.setStyle(Style.Builder().fromJson(mapStyleJson(colors))) { style = it }
+        }
+    }
+    style?.let { loaded ->
+        LaunchedEffect(loaded, entries, selectedId, group) {
+            if (loaded.isFullyLoaded) draw(context, loaded, entries, selectedId, group)
+        }
+    }
+
+    AndroidView({ view }, modifier)
+}
+
+/** A map view that follows the screen's lifecycle and is destroyed with it. */
+@Composable
+internal fun rememberMapView(water: Int): MapView {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view =
+        remember {
+            MapLibre.getInstance(context)
+            val options =
+                MapLibreMapOptions
+                    .createFromAttributes(context)
+                    .foregroundLoadColor(water)
+                    // Drawn as an ordinary view, so it layers with the sheets and keeps its true colors.
+                    .textureMode(true)
+            MapView(context, options).apply {
+                // Android's focus highlight would gray the whole map. The zoom buttons show keyboard focus instead.
+                defaultFocusHighlightEnabled = false
+                onCreate(null as Bundle?)
+            }
+        }
+    DisposableEffect(view, lifecycle) {
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -152,27 +177,12 @@ fun LandmarkMap(
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) view.onResume()
         onDispose {
             lifecycle.removeObserver(observer)
-            handle.map = null
             view.onPause()
             view.onStop()
             view.onDestroy()
         }
     }
-
-    // A new style for the other mode drops the pins, so they are put back once it has loaded.
-    map?.let { ready ->
-        LaunchedEffect(ready, colors) {
-            style = null
-            ready.setStyle(Style.Builder().fromJson(mapStyleJson(colors))) { style = it }
-        }
-    }
-    style?.let { loaded ->
-        LaunchedEffect(loaded, entries, selectedId, group) {
-            if (loaded.isFullyLoaded) draw(context, loaded, entries, selectedId, group)
-        }
-    }
-
-    AndroidView({ view }, modifier)
+    return view
 }
 
 private fun tune(

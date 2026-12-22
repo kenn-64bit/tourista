@@ -166,12 +166,24 @@ fun MainShell(
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
                     },
                 ).then(
-                    if (typing) Modifier.imePadding() else Modifier.consumeWindowInsets(WindowInsets.navigationBars),
+                    when {
+                        typing -> Modifier.imePadding()
+                        tab == Tab.PROFILE -> Modifier
+                        else -> Modifier.consumeWindowInsets(WindowInsets.navigationBars)
+                    },
                 ),
         ) {
             when (tab) {
                 Tab.PROFILE -> {
-                    ProfileScreen(api, email, onLeft, onManage = { managing = true })
+                    ProfileScreen(
+                        api,
+                        email,
+                        entries = ready?.entries.orEmpty(),
+                        onLeft = onLeft,
+                        onManage = { managing = true },
+                        onBack = { tab = Tab.MAP },
+                        onMedals = { tab = Tab.MEDALS },
+                    )
                 }
 
                 else -> {
@@ -207,7 +219,8 @@ fun MainShell(
             ToastHost(toasts, Modifier.align(Alignment.BottomCenter))
         }
         // The keyboard covers the bar, so it is left out while typing.
-        if (!typing) LakbayNavBar(NavItem.valueOf(tab.name), { tab = Tab.valueOf(it.name) })
+        // The profile pages have no bar; their back arrow leads to the map.
+        if (!typing && tab != Tab.PROFILE) LakbayNavBar(NavItem.valueOf(tab.name), { tab = Tab.valueOf(it.name) })
     }
 }
 
