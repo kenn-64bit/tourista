@@ -5,8 +5,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,6 +43,7 @@ private const val DETAIL_MEDAL = 255
 fun MedalDetailScreen(
     entry: MedalEntry,
     onBack: () -> Unit,
+    online: Boolean,
 ) {
     val colors = LakbayTheme.colors
     val context: Context = LocalContext.current
@@ -93,9 +96,19 @@ fun MedalDetailScreen(
             LakbayButton(
                 "Directions",
                 { openDirections(context, entry) },
-                Modifier.fillMaxWidth().padding(top = 24.dp, bottom = Space.xxl),
+                Modifier.fillMaxWidth().padding(top = 24.dp),
                 kind = ButtonKind.SECOND,
+                ready = online,
             )
+            if (!online) {
+                Text(
+                    "Directions need a connection.",
+                    Modifier.padding(top = Space.m),
+                    style = LakbayType.bodySmall,
+                    color = colors.textSecondary,
+                )
+            }
+            Spacer(Modifier.height(Space.xxl))
         }
     }
 }

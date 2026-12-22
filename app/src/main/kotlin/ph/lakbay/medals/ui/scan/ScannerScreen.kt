@@ -50,6 +50,8 @@ import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ph.lakbay.core.ClaimStatus
@@ -189,6 +191,8 @@ fun ScannerScreen(
     var torch by remember { mutableStateOf(false) }
     var claim by remember { mutableStateOf<Job?>(null) }
     var quietUntil by remember { mutableLongStateOf(0L) }
+    // The camera switches its light off when the screen is left, so the button must follow.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { torch = false }
 
     val resting = if (view.first > 0) ScanSquare.centred(view.first.toFloat(), view.second.toFloat()) else null
     val left = remember { Animatable(0f) }
@@ -213,8 +217,6 @@ fun ScannerScreen(
     fun cancel() {
         claim?.cancel()
         quietUntil = System.currentTimeMillis() + AFTER_CANCEL_MS
-        // The server may already have awarded it, so the list is asked for again.
-        onChanged()
         again()
     }
 
@@ -232,13 +234,20 @@ fun ScannerScreen(
                 top.snapTo(box.top)
                 size.snapTo(maxOf(box.width(), box.height()))
                 val fix = readFix(context)
-                val answer = withContext(Dispatchers.IO) { api.claimMedal(raw, fix) }
+                // A claim that was sent is seen through even if the person cancels or leaves: the server may
+                // award it, so the list is asked for again once it has answered.
+                val answer =
+                    withContext(NonCancellable) {
+                        val result = withContext(Dispatchers.IO) { api.claimMedal(raw, fix) }
+                        onChanged()
+                        result
+                    }
+                ensureActive()
                 val response = (answer as? ApiResult.Ok)?.value
                 if (response?.status != ClaimStatus.AWARDED) {
                     phase = refusal(response?.status)
                     return@launch
                 }
-                onChanged()
                 val facts = revealFacts(currentEntries, response.landmarkId.orEmpty(), collector)
                 if (facts == null) onClose("Medal added.") else phase = Phase.Awarded(facts)
             }

@@ -185,6 +185,7 @@ fun OfflineMapPage(onBack: () -> Unit) {
     val context = LocalContext.current
     val store = (context.applicationContext as LakbayApp).offlineMap
     val colors = LakbayTheme.colors
+    LaunchedEffect(store) { store.tidy() }
     SubPage("Offline map", onBack) {
         CavitePreview()
         Heading(
@@ -245,7 +246,7 @@ fun OfflineMapPage(onBack: () -> Unit) {
         if (saved != null || progress != null) {
             LakbayButton(
                 if (progress != null) "Stop saving" else "Remove from phone",
-                store::remove,
+                if (progress != null) store::cancel else store::remove,
                 Modifier.fillMaxWidth().padding(vertical = Space.l),
                 kind = ButtonKind.SECOND,
             )

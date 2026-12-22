@@ -41,6 +41,10 @@ class OfflineMapStore(
     var wifiOnly by mutableStateOf(prefs.getBoolean(WIFI_ONLY, true))
         private set
 
+    /** The download under way, and a number that changes when it is given up, so late callbacks are ignored. */
+    private var pending: OfflineRegion? = null
+    private var attempt = 0
+
     private fun manager(): OfflineManager {
         MapLibre.getInstance(context)
         return OfflineManager.getInstance(context)
@@ -62,6 +66,7 @@ class OfflineMapStore(
             }
         if (problem != null) return
         progress = 0
+        val mine = ++attempt
 
         val definition =
             OfflineTilePyramidRegionDefinition(
@@ -76,19 +81,51 @@ class OfflineMapStore(
             definition,
             "Cavite".toByteArray(),
             object : OfflineManager.CreateOfflineRegionCallback {
-                override fun onCreate(offlineRegion: OfflineRegion) = download(offlineRegion)
+                override fun onCreate(offlineRegion: OfflineRegion) {
+                    if (mine == attempt) download(offlineRegion, mine) else offlineRegion.delete(ignore)
+                }
 
-                override fun onError(error: String) = fail(null)
+                override fun onError(error: String) {
+                    if (mine == attempt) fail(null)
+                }
             },
         )
     }
 
-    private fun download(region: OfflineRegion) {
+    /** Gives up the download under way. A map saved earlier stays. */
+    fun cancel() {
+        attempt++
+        pending?.let(::discard)
+        pending = null
+        progress = null
+        problem = null
+    }
+
+    /** Clears what a download left behind when the app was closed in the middle of it. */
+    fun tidy() {
+        val keep = prefs.getLong(REGION, 0L)
+        if (progress == null && (keep != 0L || savedAt == null)) deleteRegions(keep.takeIf { it != 0L })
+    }
+
+    private fun discard(region: OfflineRegion) {
+        region.setDownloadState(OfflineRegion.STATE_INACTIVE)
+        region.delete(ignore)
+    }
+
+    private fun download(
+        region: OfflineRegion,
+        mine: Int,
+    ) {
+        pending = region
         region.setObserver(
             object : OfflineRegion.OfflineRegionObserver {
                 override fun onStatusChanged(status: OfflineRegionStatus) {
-                    if (progress == null) return
-                    if (status.completedResourceSize > OfflineArea.MAX_BYTES) {
+                    if (mine != attempt || progress == null) return
+                    val network = context.getSystemService(ConnectivityManager::class.java)
+                    if (wifiOnly && network.isActiveNetworkMetered) {
+                        cancel()
+                        problem = "Wi-Fi was lost, so saving stopped."
+                    } else if (status.completedResourceSize > OfflineArea.MAX_BYTES) {
                         fail(region)
                     } else if (status.isComplete) {
                         finish(region, status.completedResourceSize)
@@ -99,10 +136,12 @@ class OfflineMapStore(
 
                 // MapLibre tries again by itself, so this only says what is happening.
                 override fun onError(error: OfflineRegionError) {
-                    problem = "The connection dropped. Still trying."
+                    if (mine == attempt) problem = "The connection dropped. Still trying."
                 }
 
-                override fun mapboxTileCountLimitExceeded(limit: Long) = fail(region)
+                override fun mapboxTileCountLimitExceeded(limit: Long) {
+                    if (mine == attempt) fail(region)
+                }
             },
         )
         region.setDownloadState(OfflineRegion.STATE_ACTIVE)
@@ -117,7 +156,9 @@ class OfflineMapStore(
         prefs.edit {
             putLong(SAVED, now)
             putLong(BYTES, size)
+            putLong(REGION, region.id)
         }
+        pending = null
         savedAt = now
         bytes = size
         progress = null
@@ -127,20 +168,20 @@ class OfflineMapStore(
     }
 
     private fun fail(region: OfflineRegion?) {
-        region?.setDownloadState(OfflineRegion.STATE_INACTIVE)
-        region?.delete(ignore)
+        region?.let(::discard)
+        pending = null
         progress = null
         problem = "The map couldn’t be saved. Try again."
     }
 
     fun remove() {
-        progress = null
-        problem = null
+        cancel()
         savedAt = null
         bytes = 0
         prefs.edit {
             remove(SAVED)
             remove(BYTES)
+            remove(REGION)
         }
         deleteRegions(keep = null)
     }
@@ -149,10 +190,8 @@ class OfflineMapStore(
         manager().listOfflineRegions(
             object : OfflineManager.ListOfflineRegionsCallback {
                 override fun onList(offlineRegions: Array<OfflineRegion>?) {
-                    offlineRegions.orEmpty().filter { it.id != keep }.forEach {
-                        it.setDownloadState(OfflineRegion.STATE_INACTIVE)
-                        it.delete(ignore)
-                    }
+                    // A download started while the list was being read must not be caught by it.
+                    offlineRegions.orEmpty().filter { it.id != keep && it.id != pending?.id }.forEach(::discard)
                 }
 
                 override fun onError(error: String) = Unit
@@ -177,6 +216,7 @@ class OfflineMapStore(
 
         const val SAVED = "saved_at"
         const val BYTES = "bytes"
+        const val REGION = "region"
         const val WIFI_ONLY = "wifi_only"
     }
 }

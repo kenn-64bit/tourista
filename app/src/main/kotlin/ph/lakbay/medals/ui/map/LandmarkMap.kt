@@ -119,6 +119,10 @@ fun LandmarkMap(
             tune(ready, density)
             frame(ready, currentEntries, handle, density)
             listen(ready, density, { currentTap(it) }, { currentGroup(it) })
+            ready.addOnCameraIdleListener {
+                val now = ready.cameraPosition
+                now.target?.let { handle.camera = listOf(it.latitude, it.longitude, now.zoom, now.bearing) }
+            }
             handle.map = ready
             map = ready
         }

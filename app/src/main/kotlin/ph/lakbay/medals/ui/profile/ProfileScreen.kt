@@ -161,12 +161,15 @@ fun ProfileScreen(
                     kind = ButtonKind.SECOND,
                     ready = !busy,
                 )
-                LinkButton(
-                    "Delete account",
-                    { confirmDelete = true },
-                    Modifier.fillMaxWidth(),
-                    color = colors.textDanger,
-                )
+                // Deleting asks for the username, so it waits for the profile.
+                if (profile != null) {
+                    LinkButton(
+                        "Delete account",
+                        { confirmDelete = true },
+                        Modifier.fillMaxWidth(),
+                        color = colors.textDanger,
+                    )
+                }
             }
         }
     }

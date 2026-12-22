@@ -156,7 +156,7 @@ fun MainShell(
     // The detail page covers the whole screen, with no navigation bar.
     val opened = ready?.entries?.firstOrNull { it.id == openedMedal && it.earned }
     if (opened != null) {
-        MedalDetailScreen(opened, onBack = { openedMedal = null })
+        MedalDetailScreen(opened, onBack = { openedMedal = null }, online = online)
         return
     }
 
