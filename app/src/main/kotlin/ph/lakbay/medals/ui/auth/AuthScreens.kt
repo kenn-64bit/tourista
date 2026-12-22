@@ -1,23 +1,16 @@
 package ph.lakbay.medals.ui.auth
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,22 +20,37 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ph.lakbay.core.api.ApiError
 import ph.lakbay.core.api.LakbayApi
 import ph.lakbay.core.api.Session
 import ph.lakbay.core.auth.AuthFlow
 import ph.lakbay.core.auth.AuthScreen
 import ph.lakbay.core.auth.AuthState
+import ph.lakbay.core.auth.FormRules
+import ph.lakbay.core.auth.plainMessage
+import ph.lakbay.medals.ui.components.AlertBox
+import ph.lakbay.medals.ui.components.ButtonKind
+import ph.lakbay.medals.ui.components.Heading
+import ph.lakbay.medals.ui.components.LakbayButton
+import ph.lakbay.medals.ui.components.LakbayTextField
+import ph.lakbay.medals.ui.components.LinkButton
+import ph.lakbay.medals.ui.components.Toast
+import ph.lakbay.medals.ui.components.ToastHost
+import ph.lakbay.medals.ui.components.ToastKind
+import ph.lakbay.medals.ui.components.ToastState
+import ph.lakbay.medals.ui.theme.LakbayTheme
+import ph.lakbay.medals.ui.theme.LakbayType
+import ph.lakbay.medals.ui.theme.Space
 
 /** Only the screen, email and notice survive a rotation. Passwords and codes are never saved. */
 private val AuthStateSaver: Saver<AuthState, Any> =
@@ -52,62 +60,127 @@ private val AuthStateSaver: Saver<AuthState, Any> =
     )
 
 /**
- * The five account screens of spec section 5. [onSignedIn] is called with the new session once the server has signed the person in
- * (after sign-in, the sign-up code, or a password reset).
+ * Welcome, sign up, sign in and the code and password screens. [onSignedIn] is called once the server has signed
+ * the person in, with true when the account is new.
  */
 @Composable
 fun AuthHost(
     api: LakbayApi,
     initialNotice: String?,
-    onSignedIn: (Session) -> Unit,
+    onSignedIn: (Session, Boolean) -> Unit,
 ) {
     val flow = remember(api) { AuthFlow(api) }
-    var state by rememberSaveable(stateSaver = AuthStateSaver) { mutableStateOf(AuthState(notice = initialNotice)) }
+    var state by rememberSaveable(stateSaver = AuthStateSaver) { mutableStateOf(AuthState()) }
+    var welcome by rememberSaveable { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     // Runs one server call off the main thread. A second tap while one is running is ignored.
-    val run: (suspend (AuthState) -> AuthState) -> Unit = { call ->
+    val run: (Boolean, (AuthState) -> AuthState) -> Unit = { newAccount, call ->
         if (!busy) {
             busy = true
             scope.launch {
-                val next = call(state)
+                val next = withContext(Dispatchers.IO) { call(state) }
                 busy = false
                 state = next.copy(session = null)
-                next.session?.let(onSignedIn)
+                next.session?.let { onSignedIn(it, newAccount) }
             }
         }
     }
-    val io: ((AuthState) -> AuthState) -> (suspend (AuthState) -> AuthState) = { f ->
-        { s -> withContext(Dispatchers.IO) { f(s) } }
+    val go: (AuthScreen) -> Unit = {
+        if (!busy) {
+            welcome = false
+            state = flow.goTo(state, it)
+        }
     }
-    val go: (AuthScreen) -> Unit = { if (!busy) state = flow.goTo(state, it) }
+    val back: () -> Unit = {
+        if (!busy) {
+            when (state.screen) {
+                AuthScreen.SIGN_IN, AuthScreen.CREATE_ACCOUNT -> welcome = true
+                else -> state = flow.goTo(state, AuthScreen.SIGN_IN)
+            }
+        }
+    }
+
+    if (welcome) {
+        WelcomeScreen(initialNotice, { go(AuthScreen.CREATE_ACCOUNT) }, { go(AuthScreen.SIGN_IN) })
+        return
+    }
+    BackHandler(onBack = back)
 
     when (state.screen) {
         AuthScreen.SIGN_IN -> {
-            SignInScreen(state, busy, go) { email, pw -> run(io { flow.signIn(it, email, pw) }) }
+            SignInScreen(state, busy, go, back) { email, pw -> run(false) { flow.signIn(it, email, pw) } }
         }
 
         AuthScreen.CREATE_ACCOUNT -> {
-            CreateAccountScreen(state, busy, go) { name, email, pw, again ->
-                run(io { flow.createAccount(it, name, email, pw, again) })
+            CreateAccountScreen(state, busy, go, back) { name, email, pw ->
+                // The design has one password box, so it stands for both of the flow's.
+                run(true) { flow.createAccount(it, name, email, pw, pw) }
             }
         }
 
         AuthScreen.EMAIL_CODE -> {
-            EmailCodeScreen(state, busy, go) { code -> run(io { flow.confirmEmail(it, code) }) }
+            EmailCodeScreen(state, busy, back) { code -> run(true) { flow.confirmEmail(it, code) } }
         }
 
         AuthScreen.FORGOT_PASSWORD -> {
-            ForgotPasswordScreen(state, busy, go) { email -> run(io { flow.requestReset(it, email) }) }
+            ForgotPasswordScreen(state, busy, back) { email -> run(false) { flow.requestReset(it, email) } }
         }
 
         AuthScreen.NEW_PASSWORD -> {
-            NewPasswordScreen(state, busy, go) { code, pw, again ->
-                run(io { flow.resetPassword(it, code, pw, again) })
-            }
+            NewPasswordScreen(state, busy, back) { code, pw -> run(false) { flow.resetPassword(it, code, pw, pw) } }
         }
     }
+}
+
+@Composable
+private fun WelcomeScreen(
+    notice: String?,
+    signUp: () -> Unit,
+    signIn: () -> Unit,
+) {
+    val toasts = remember { ToastState().apply { notice?.let { show(Toast(ToastKind.INFO, it)) } } }
+    Box(Modifier.fillMaxSize()) {
+        AuthPage(null, hero = { WelcomeHero() }) {
+            Text(
+                "Visit landmarks, scan their markers and bring home a medal from each one.",
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                style = LakbayType.lead,
+                color = LakbayTheme.colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+            LakbayButton("Sign up", signUp, Modifier.fillMaxWidth().padding(top = 6.dp))
+            LakbayButton("Sign in", signIn, Modifier.fillMaxWidth(), kind = ButtonKind.SECOND)
+        }
+        ToastHost(toasts, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+    }
+}
+
+/** The email field of every form: its problem shows after the person leaves it and goes when they edit it. */
+@Composable
+private fun EmailField(
+    value: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+    ime: ImeAction = ImeAction.Next,
+    onDone: () -> Unit = {},
+) {
+    var left by rememberSaveable { mutableStateOf(false) }
+    LakbayTextField(
+        "Email",
+        value,
+        {
+            left = false
+            onChange(it)
+        },
+        error = if (left) FormRules.emailProblem(value) else null,
+        enabled = enabled,
+        keyboard = KeyboardType.Email,
+        ime = ime,
+        onDone = onDone,
+        onLeave = { left = true },
+    )
 }
 
 @Composable
@@ -115,16 +188,108 @@ private fun SignInScreen(
     state: AuthState,
     busy: Boolean,
     go: (AuthScreen) -> Unit,
+    back: () -> Unit,
     submit: (String, String) -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf(state.email) }
     var password by remember { mutableStateOf("") }
-    AuthPage("Sign in", state, busy) {
-        EmailField(email, { email = it })
-        PasswordField("Password", password, { password = it }, ImeAction.Done) { submit(email, password) }
-        PrimaryButton("Sign in", busy) { submit(email, password) }
-        LinkButton("Forgot password?", busy) { go(AuthScreen.FORGOT_PASSWORD) }
-        LinkButton("Create account", busy) { go(AuthScreen.CREATE_ACCOUNT) }
+    var passwordLeft by rememberSaveable { mutableStateOf(false) }
+    // What was sent last: the button stays grey until one of the two changes.
+    var sent by remember { mutableStateOf<Pair<String, String>?>(null) }
+    val wrong = state.error == ApiError.INVALID_CREDENTIALS.plainMessage()
+    val changed = sent != email.trim() to password
+    val ready = FormRules.emailProblem(email) == null && password.isNotEmpty() && (!wrong || changed)
+    val send = {
+        if (ready) {
+            sent = email.trim() to password
+            submit(email, password)
+        }
+    }
+    val failed = state.error != null
+
+    AuthPage(
+        back,
+        hero = {
+            AuthHero(
+                "Sign in",
+                if (failed) 264.dp else 336.dp,
+                !failed,
+                "aguinaldo-shrine",
+                "sky-ranch",
+                "Kumusta!",
+                withMap = false,
+            )
+        },
+    ) {
+        Box(Modifier.height(6.dp))
+        state.notice?.let { AlertBox(it) }
+        state.error?.let {
+            AlertBox(if (wrong) "That email and password don’t match. Change the password to try again." else it)
+        }
+        EmailField(email, { email = it }, !busy)
+        LakbayTextField(
+            "Password",
+            password,
+            {
+                password = it
+                passwordLeft = false
+            },
+            error = if (passwordLeft && password.isEmpty()) "Enter your password" else null,
+            marked = (passwordLeft && password.isEmpty()) || (wrong && !changed),
+            password = true,
+            enabled = !busy,
+            ime = ImeAction.Done,
+            onDone = send,
+            onLeave = { passwordLeft = true },
+        )
+        if (busy) {
+            LakbayButton("Signing in", {}, Modifier.fillMaxWidth(), loading = true)
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    LinkButton(
+                        "Reset password",
+                        { go(AuthScreen.FORGOT_PASSWORD) },
+                        style = LakbayType.label.copy(textDecoration = TextDecoration.Underline),
+                    )
+                }
+                LakbayButton("Sign in", send, Modifier.fillMaxWidth(), ready = ready)
+            }
+            SwitchLine("New to Lakbay?", "Sign up") { go(AuthScreen.CREATE_ACCOUNT) }
+        }
+    }
+}
+
+/** A new password with its two rules below it. */
+@Composable
+private fun NewPasswordField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+    onDone: () -> Unit,
+) {
+    var left by rememberSaveable { mutableStateOf(false) }
+    val bad = left && !FormRules.acceptableNewPassword(value)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LakbayTextField(
+            label,
+            value,
+            {
+                left = false
+                onChange(it)
+            },
+            marked = bad,
+            password = true,
+            enabled = enabled,
+            ime = ImeAction.Done,
+            onDone = onDone,
+            onLeave = { left = true },
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            PasswordRule("At least 8 characters", FormRules.longEnough(value), bad)
+            PasswordRule("At least one number", FormRules.hasNumber(value), bad)
+        }
     }
 }
 
@@ -133,42 +298,95 @@ private fun CreateAccountScreen(
     state: AuthState,
     busy: Boolean,
     go: (AuthScreen) -> Unit,
-    submit: (String, String, String, String) -> Unit,
+    back: () -> Unit,
+    submit: (String, String, String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf("") }
+    var nameLeft by rememberSaveable { mutableStateOf(false) }
     var email by rememberSaveable { mutableStateOf(state.email) }
     var password by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
-    AuthPage("Create account", state, busy) {
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it },
-            label = { Text("Name shown on your profile") },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            modifier = Modifier.fillMaxWidth(),
+    val ready =
+        FormRules.nameProblem(name) == null &&
+            FormRules.emailProblem(email) == null &&
+            FormRules.acceptableNewPassword(password)
+    val send = { if (ready) submit(name, email, password) }
+
+    AuthPage(
+        back,
+        hero = {
+            AuthHero("Sign up", 272.dp, false, "corregidor", "tagaytay-picnic-grove", "Mabuhay!", withMap = true)
+        },
+    ) {
+        Box(Modifier.height(4.dp))
+        state.error?.let { AlertBox(it) }
+        LakbayTextField(
+            "Name",
+            name,
+            {
+                name = it
+                nameLeft = false
+            },
+            error = if (nameLeft) FormRules.nameProblem(name) else null,
+            enabled = !busy,
+            onLeave = { nameLeft = true },
         )
-        EmailField(email, { email = it })
-        PasswordField("Password (8 or more characters)", password, { password = it }, ImeAction.Next) {}
-        PasswordField("Password again", again, { again = it }, ImeAction.Done) { submit(name, email, password, again) }
-        PrimaryButton("Create account", busy) { submit(name, email, password, again) }
-        LinkButton("I already have an account", busy) { go(AuthScreen.SIGN_IN) }
+        EmailField(email, { email = it }, !busy)
+        NewPasswordField("Password", password, { password = it }, !busy, send)
+        LakbayButton("Sign up", send, Modifier.fillMaxWidth(), ready = ready, loading = busy)
+        SwitchLine("Have an account?", "Sign in") { go(AuthScreen.SIGN_IN) }
     }
+}
+
+/** The title and notice at the top of the code and password screens, which the design does not draw. */
+@Composable
+private fun PlainHeader(
+    title: String,
+    state: AuthState,
+) {
+    Heading(title, Modifier.statusBarsPadding().padding(top = 64.dp))
+    state.notice?.let {
+        Text(it, style = LakbayType.body, color = LakbayTheme.colors.textSecondary)
+    }
+    state.error?.let { AlertBox(it) }
+}
+
+@Composable
+private fun CodeField(
+    value: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+    ime: ImeAction,
+    onDone: () -> Unit,
+) {
+    LakbayTextField(
+        "Code from the email",
+        value,
+        onChange,
+        enabled = enabled,
+        keyboard = KeyboardType.Number,
+        ime = ime,
+        onDone = onDone,
+    )
 }
 
 @Composable
 private fun EmailCodeScreen(
     state: AuthState,
     busy: Boolean,
-    go: (AuthScreen) -> Unit,
+    back: () -> Unit,
     submit: (String) -> Unit,
 ) {
     var code by remember { mutableStateOf("") }
-    AuthPage("Enter your code", state, busy) {
-        CodeField(code, { code = it }) { submit(code) }
-        PrimaryButton("Confirm", busy) { submit(code) }
-        Text("Code too old? Go back and create the account again to get a new one.")
-        LinkButton("Back to sign in", busy) { go(AuthScreen.SIGN_IN) }
+    val ready = FormRules.codeReady(code)
+    AuthPage(back) {
+        PlainHeader("Enter your code", state)
+        CodeField(code, { code = it }, !busy, ImeAction.Done) { if (ready) submit(code) }
+        LakbayButton("Confirm", { submit(code) }, Modifier.fillMaxWidth(), ready = ready, loading = busy)
+        Text(
+            "Code too old? Go back and create the account again to get a new one.",
+            style = LakbayType.body,
+            color = LakbayTheme.colors.textSecondary,
+        )
     }
 }
 
@@ -176,15 +394,20 @@ private fun EmailCodeScreen(
 private fun ForgotPasswordScreen(
     state: AuthState,
     busy: Boolean,
-    go: (AuthScreen) -> Unit,
+    back: () -> Unit,
     submit: (String) -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf(state.email) }
-    AuthPage("Forgot password", state, busy) {
-        Text("Enter your email. We will send you a code to choose a new password.")
-        EmailField(email, { email = it }, ImeAction.Done) { submit(email) }
-        PrimaryButton("Send code", busy) { submit(email) }
-        LinkButton("Back to sign in", busy) { go(AuthScreen.SIGN_IN) }
+    val ready = FormRules.emailProblem(email) == null
+    AuthPage(back) {
+        PlainHeader("Reset password", state)
+        Text(
+            "Enter your email. We will send you a code to choose a new password.",
+            style = LakbayType.body,
+            color = LakbayTheme.colors.textSecondary,
+        )
+        EmailField(email, { email = it }, !busy, ImeAction.Done) { if (ready) submit(email) }
+        LakbayButton("Send code", { submit(email) }, Modifier.fillMaxWidth(), ready = ready, loading = busy)
     }
 }
 
@@ -192,115 +415,17 @@ private fun ForgotPasswordScreen(
 private fun NewPasswordScreen(
     state: AuthState,
     busy: Boolean,
-    go: (AuthScreen) -> Unit,
-    submit: (String, String, String) -> Unit,
+    back: () -> Unit,
+    submit: (String, String) -> Unit,
 ) {
     var code by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var again by remember { mutableStateOf("") }
-    AuthPage("New password", state, busy) {
-        CodeField(code, { code = it }, ImeAction.Next) {}
-        PasswordField("New password (8 or more characters)", password, { password = it }, ImeAction.Next) {}
-        PasswordField("New password again", again, { again = it }, ImeAction.Done) { submit(code, password, again) }
-        PrimaryButton("Save password", busy) { submit(code, password, again) }
-        LinkButton("Back to sign in", busy) { go(AuthScreen.SIGN_IN) }
+    val ready = FormRules.codeReady(code) && FormRules.acceptableNewPassword(password)
+    val send = { if (ready) submit(code, password) }
+    AuthPage(back) {
+        PlainHeader("New password", state)
+        CodeField(code, { code = it }, !busy, ImeAction.Next, {})
+        NewPasswordField("New password", password, { password = it }, !busy, send)
+        LakbayButton("Save password", send, Modifier.fillMaxWidth(), ready = ready, loading = busy)
     }
-}
-
-// ---------------------------------------------------------------------------------------------- shared pieces
-
-@Composable
-private fun AuthPage(
-    title: String,
-    state: AuthState,
-    busy: Boolean,
-    content: @Composable () -> Unit,
-) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .safeDrawingPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Spacer(Modifier.height(24.dp))
-        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-        state.notice?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
-        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        content()
-        if (busy) Text("Please wait…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun EmailField(
-    value: String,
-    onChange: (String) -> Unit,
-    ime: ImeAction = ImeAction.Next,
-    onDone: () -> Unit = {},
-) {
-    FieldBase("Email", value, onChange, KeyboardType.Email, ime, VisualTransformation.None, onDone)
-}
-
-@Composable
-private fun CodeField(
-    value: String,
-    onChange: (String) -> Unit,
-    ime: ImeAction = ImeAction.Done,
-    onDone: () -> Unit,
-) {
-    FieldBase("Code from the email", value, onChange, KeyboardType.Number, ime, VisualTransformation.None, onDone)
-}
-
-@Composable
-private fun PasswordField(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    ime: ImeAction,
-    onDone: () -> Unit,
-) {
-    FieldBase(label, value, onChange, KeyboardType.Password, ime, PasswordVisualTransformation(), onDone)
-}
-
-@Composable
-private fun FieldBase(
-    label: String,
-    value: String,
-    onChange: (String) -> Unit,
-    keyboard: KeyboardType,
-    ime: ImeAction,
-    transformation: VisualTransformation,
-    onDone: () -> Unit,
-) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onChange,
-        label = { Text(label) },
-        singleLine = true,
-        visualTransformation = transformation,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ime),
-        keyboardActions = KeyboardActions(onDone = { onDone() }),
-        modifier = Modifier.fillMaxWidth(),
-    )
-}
-
-@Composable
-private fun PrimaryButton(
-    text: String,
-    busy: Boolean,
-    onClick: () -> Unit,
-) {
-    Button(onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(text) }
-}
-
-@Composable
-private fun LinkButton(
-    text: String,
-    busy: Boolean,
-    onClick: () -> Unit,
-) {
-    TextButton(onClick = onClick, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(text) }
 }

@@ -72,9 +72,10 @@ fun MainShell(
     api: LakbayApi,
     email: String,
     resumeTick: Int,
+    startOnMedals: Boolean,
     onLeft: (String?) -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    var tab by rememberSaveable { mutableStateOf(if (startOnMedals) Tab.MEDALS else Tab.MAP) }
     var reload by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Loaded>(Loaded.Loading) }
     var managing by rememberSaveable { mutableStateOf(false) }

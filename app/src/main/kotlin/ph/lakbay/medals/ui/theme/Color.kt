@@ -68,6 +68,8 @@ data class LakbayColors(
     val toastBackground: Color,
     val toastText: Color,
     val toastAction: Color,
+    val bubble: Color,
+    val bubbleText: Color,
     val buttonMain: ButtonPaint,
     val buttonSecond: ButtonPaint,
     val buttonNeutral: ButtonPaint,
@@ -125,6 +127,8 @@ val LightColors =
         toastBackground = Palette.Indigo,
         toastText = Palette.White,
         toastAction = Palette.Pink,
+        bubble = Palette.Indigo,
+        bubbleText = Palette.White,
         buttonMain =
             ButtonPaint(
                 top = Color(0xFF5A56A6),
@@ -211,6 +215,8 @@ val DarkColors =
         toastBackground = Palette.Lavender,
         toastText = Palette.Jet,
         toastAction = Palette.Indigo,
+        bubble = Palette.Indigo,
+        bubbleText = Palette.White,
         buttonMain = PinkButton,
         buttonSecond =
             ButtonPaint(

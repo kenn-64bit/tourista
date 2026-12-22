@@ -30,6 +30,8 @@ fun LakbayRoot(
     var checked by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf<Session?>(null) }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    // A new collector starts on the collection rather than the map.
+    var isNew by rememberSaveable { mutableStateOf(false) }
 
     // Counts sign-ins and sign-outs, so a session check that started earlier cannot overwrite a newer result.
     var epoch by remember { mutableIntStateOf(0) }
@@ -45,13 +47,14 @@ fun LakbayRoot(
         if (!checked) return@Surface
         val current = session
         if (current == null) {
-            AuthHost(api, notice) {
+            AuthHost(api, notice) { signedIn, newAccount ->
                 epoch++
                 notice = null
-                session = it
+                isNew = newAccount
+                session = signedIn
             }
         } else {
-            MainShell(api, current.email, resumeTick) { next ->
+            MainShell(api, current.email, resumeTick, isNew) { next ->
                 epoch++
                 notice = next
                 session = null

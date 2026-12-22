@@ -62,6 +62,8 @@ object LakbayType {
     val titleLg = heading(32, 37)
     val titleMd = heading(24, 29)
     val titleSm = heading(20, 26)
+    val lead = text(FontWeight.Normal, 17, 25)
+    val bubble = heading(21, 26)
     val body = text(FontWeight.Normal, 16, 24)
     val label = text(FontWeight.Medium, 16, 22)
     val fieldLabel = text(FontWeight.Bold, 16, 24)
