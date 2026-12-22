@@ -3,11 +3,14 @@ package ph.lakbay.medals.ui.shell
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -17,8 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,18 +42,15 @@ import ph.lakbay.core.auth.plainMessage
 import ph.lakbay.core.gallery.Gallery
 import ph.lakbay.core.gallery.MedalEntry
 import ph.lakbay.medals.ui.admin.ManageLandmarksScreen
+import ph.lakbay.medals.ui.components.LakbayNavBar
+import ph.lakbay.medals.ui.components.NavItem
+import ph.lakbay.medals.ui.map.MapMemory
 import ph.lakbay.medals.ui.map.MapScreen
 import ph.lakbay.medals.ui.medals.MedalsScreen
 import ph.lakbay.medals.ui.profile.ProfileScreen
 import ph.lakbay.medals.ui.scan.ScannerScreen
 
-private enum class Tab(
-    val label: String,
-) {
-    MAP("Map"),
-    MEDALS("Medals"),
-    PROFILE("Profile"),
-}
+private enum class Tab { MAP, MEDALS, PROFILE }
 
 private sealed interface Loaded {
     data object Loading : Loaded
@@ -67,6 +65,7 @@ private sealed interface Loaded {
 }
 
 /** The signed-in app: Map, Medals and Profile. The scanner joins in the next step. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MainShell(
     api: LakbayApi,
@@ -81,6 +80,8 @@ fun MainShell(
     var managing by rememberSaveable { mutableStateOf(false) }
     var scanning by rememberSaveable { mutableStateOf(false) }
     var notice by remember { mutableStateOf<String?>(null) }
+    val mapMemory = rememberSaveable(saver = MapMemory.Saver) { MapMemory() }
+    val typing = WindowInsets.isImeVisible
 
     // The server decides what this person may see, so the list is asked for again each time the app comes back.
     LaunchedEffect(resumeTick, reload) {
@@ -139,8 +140,16 @@ fun MainShell(
                 .weight(1f)
                 .fillMaxWidth()
                 .then(if (notice == null) Modifier else Modifier.consumeWindowInsets(WindowInsets.statusBars))
-                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                .consumeWindowInsets(WindowInsets.navigationBars),
+                // The map draws under the status bar; its own controls keep clear of it.
+                .then(
+                    if (tab == Tab.MAP && loaded is Loaded.Ready) {
+                        Modifier
+                    } else {
+                        Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                    },
+                ).then(
+                    if (typing) Modifier.imePadding() else Modifier.consumeWindowInsets(WindowInsets.navigationBars),
+                ),
         ) {
             when (tab) {
                 Tab.PROFILE -> {
@@ -161,6 +170,7 @@ fun MainShell(
                             if (tab == Tab.MAP) {
                                 MapScreen(
                                     state.entries,
+                                    mapMemory,
                                     onScan = {
                                         notice = null
                                         scanning = true
@@ -174,17 +184,8 @@ fun MainShell(
                 }
             }
         }
-        NavigationBar {
-            for (item in Tab.entries) {
-                NavigationBarItem(
-                    selected = tab == item,
-                    onClick = { tab = item },
-                    icon = {},
-                    label = { Text(item.label) },
-                    alwaysShowLabel = true,
-                )
-            }
-        }
+        // The keyboard covers the bar, so it is left out while typing.
+        if (!typing) LakbayNavBar(NavItem.valueOf(tab.name), { tab = Tab.valueOf(it.name) })
     }
 }
 

@@ -32,6 +32,18 @@ data class ButtonPaint(
     val shadowBlur: Float = 4f,
 )
 
+/** The colors the live map is drawn with. */
+@Immutable
+data class MapColors(
+    val land: Color,
+    val water: Color,
+    val road: Color,
+    val roadMinor: Color,
+    val boundary: Color,
+    val label: Color,
+    val labelHalo: Color,
+)
+
 /** The color roles of design section 2.1, one set per mode. */
 @Immutable
 data class LakbayColors(
@@ -75,6 +87,7 @@ data class LakbayColors(
     val buttonNeutral: ButtonPaint,
     val buttonDelete: ButtonPaint,
     val buttonNotReady: ButtonPaint,
+    val map: MapColors,
 )
 
 private val White = Color(0xFFFFFFFF)
@@ -91,6 +104,14 @@ private val PinkButton =
         shadow = Palette.Pink.copy(alpha = 0.2f),
         shadowBlur = 5f,
     )
+
+/** The pins and group markers are the same in both modes (design section 5.7). */
+object PinColors {
+    val group = Palette.Indigo
+    val groupText = Palette.White
+    val groupRing = Palette.White
+    val selectedRing = Palette.Pink
+}
 
 val LightColors =
     LakbayColors(
@@ -178,6 +199,16 @@ val LightColors =
                 bottom = Color(0xFFE4E5F5),
                 text = Palette.Indigo,
             ),
+        map =
+            MapColors(
+                land = Palette.Bone,
+                water = Palette.Lavender,
+                road = Palette.Mauve.copy(alpha = 0.55f),
+                roadMinor = Palette.Mauve.copy(alpha = 0.3f),
+                boundary = Palette.Violet,
+                label = Palette.Jet,
+                labelHalo = Palette.Bone,
+            ),
     )
 
 val DarkColors =
@@ -246,6 +277,16 @@ val DarkColors =
                 middle = Color(0xFF1E1D3C),
                 bottom = Color(0xFF1E1D3C),
                 text = Palette.Mauve,
+            ),
+        map =
+            MapColors(
+                land = Palette.Jet,
+                water = Palette.Indigo,
+                road = Palette.Violet.copy(alpha = 0.45f),
+                roadMinor = Palette.Violet.copy(alpha = 0.22f),
+                boundary = Palette.Violet,
+                label = Palette.White,
+                labelHalo = Palette.Jet,
             ),
     )
 

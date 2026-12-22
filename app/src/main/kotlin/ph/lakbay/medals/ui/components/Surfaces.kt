@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -50,6 +51,7 @@ import ph.lakbay.medals.ui.theme.Space
 @Composable
 fun SheetSurface(
     modifier: Modifier = Modifier,
+    top: Dp = Space.xxl,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = LakbayTheme.colors
@@ -73,7 +75,7 @@ fun SheetSurface(
                         )
                     }
                 }
-            }.padding(start = Space.xl, end = Space.xl, top = Space.xxl, bottom = Space.xl),
+            }.padding(start = Space.xl, end = Space.xl, top = top, bottom = Space.xl),
         content = content,
     )
 }

@@ -1,48 +1,82 @@
 package ph.lakbay.medals.ui.map
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.content.res.ResourcesCompat
 import androidx.core.graphics.createBitmap
+import ph.lakbay.core.MedalShape
+import ph.lakbay.medals.R
+import ph.lakbay.medals.ui.components.SvgDrawing
+import ph.lakbay.medals.ui.theme.PinColors
 
-private const val PIN_WIDTH_PX = 84
-private const val PIN_HEIGHT_PX = 112
-private const val OUTLINE_PX = 4f
-private const val OUTLINE_COLOR = 0xFF2B2F33.toInt()
-private const val DOT_COLOR = 0xFFFFFFFF.toInt()
+private const val PIN_WIDTH_DP = 38f
+private const val SELECTED_SCALE = 1.35f
+private const val GROUP_RADIUS_DP = 21f
+private const val GROUP_STROKE_DP = 2.5f
+private const val RING_RADIUS_DP = 25f
+private const val RING_STROKE_DP = 4f
+private const val GROUP_TEXT_DP = 18f
 
-/** Grey for a landmark that has not been visited. */
-const val PIN_GREY_RGB = 0x9AA0A6
+/** The tip of a pin sits this far above the bottom of its drawing. */
+const val PIN_TIP_GAP_DP = 2f
 
-/** A plain map pin: a round head and a point at the bottom, with a white dot. [colorRgb] is 0xRRGGBB. */
-fun mapPin(colorRgb: Int): Bitmap {
-    val out = createBitmap(PIN_WIDTH_PX, PIN_HEIGHT_PX)
-    val canvas = Canvas(out)
-    val radius = PIN_WIDTH_PX / 2f - OUTLINE_PX
-    val cx = PIN_WIDTH_PX / 2f
-    val cy = radius + OUTLINE_PX
-    val tipY = PIN_HEIGHT_PX - OUTLINE_PX
+enum class PinState { OPEN, COLLECTED, SELECTED }
 
-    val shape =
-        Path().apply {
-            addCircle(cx, cy, radius, Path.Direction.CW)
-            // A triangle from the sides of the head down to the tip makes the teardrop.
-            moveTo(cx - radius * 0.8f, cy + radius * 0.6f)
-            lineTo(cx, tipY)
-            lineTo(cx + radius * 0.8f, cy + radius * 0.6f)
-            close()
-        }
-    val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF000000.toInt() or colorRgb }
-    val outline =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = OUTLINE_PX
-            strokeJoin = Paint.Join.ROUND
-            color = OUTLINE_COLOR
-        }
-    canvas.drawPath(shape, fill)
-    canvas.drawPath(shape, outline)
-    canvas.drawCircle(cx, cy, radius * 0.38f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = DOT_COLOR })
+fun pinName(
+    shape: MedalShape,
+    state: PinState,
+): String = "pin-${state.name.lowercase()}-${if (shape == MedalShape.HEXAGON) "hex" else "circle"}"
+
+/** A pin from the design's drawings, at the screen's own density. */
+fun pinBitmap(
+    context: Context,
+    name: String,
+): Bitmap {
+    val scale = if (name.startsWith("pin-selected")) SELECTED_SCALE else 1f
+    val width = (PIN_WIDTH_DP * scale * context.resources.displayMetrics.density).toInt()
+    return SvgDrawing.load(context, "map/$name").toBitmap(width)
+}
+
+private fun square(
+    context: Context,
+    radiusDp: Float,
+    draw: (Canvas, Float, Float) -> Unit,
+): Bitmap {
+    val density = context.resources.displayMetrics.density
+    val side = (radiusDp * 2 * density).toInt()
+    val out = createBitmap(side, side)
+    draw(Canvas(out), side / 2f, density)
     return out
 }
+
+/** The round marker that stands for [count] pins too close to show apart. */
+fun groupBitmap(
+    context: Context,
+    count: Int,
+): Bitmap =
+    square(context, GROUP_RADIUS_DP + GROUP_STROKE_DP) { canvas, center, density ->
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = PinColors.groupRing.toArgb()
+        canvas.drawCircle(center, center, (GROUP_RADIUS_DP + GROUP_STROKE_DP) * density, paint)
+        paint.color = PinColors.group.toArgb()
+        canvas.drawCircle(center, center, GROUP_RADIUS_DP * density, paint)
+        paint.color = PinColors.groupText.toArgb()
+        paint.typeface = ResourcesCompat.getFont(context, R.font.jost)
+        paint.fontVariationSettings = "'wght' 600"
+        paint.textSize = GROUP_TEXT_DP * density
+        paint.textAlign = Paint.Align.CENTER
+        canvas.drawText(count.toString(), center, center - (paint.ascent() + paint.descent()) / 2, paint)
+    }
+
+/** The ring around the group whose sheet is open. */
+fun ringBitmap(context: Context): Bitmap =
+    square(context, RING_RADIUS_DP + RING_STROKE_DP) { canvas, center, density ->
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = RING_STROKE_DP * density
+        paint.color = PinColors.selectedRing.toArgb()
+        canvas.drawCircle(center, center, RING_RADIUS_DP * density, paint)
+    }
