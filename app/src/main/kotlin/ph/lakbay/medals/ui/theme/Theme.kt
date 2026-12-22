@@ -1,8 +1,11 @@
 package ph.lakbay.medals.ui.theme
 
 import android.app.Activity
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -19,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import ph.lakbay.medals.LakbayApp
+import ph.lakbay.medals.ui.components.NoIndication
 
 private val LocalLakbayColors = staticCompositionLocalOf { LightColors }
 
@@ -105,6 +109,7 @@ private val MaterialType =
         labelSmall = LakbayType.nav,
     )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LakbayTheme(content: @Composable () -> Unit) {
     val context = LocalContext.current
@@ -132,6 +137,12 @@ fun LakbayTheme(content: @Composable () -> Unit) {
     }
 
     CompositionLocalProvider(LocalLakbayColors provides colors, LocalBarsOverDark provides overDark) {
-        MaterialTheme(colorScheme = materialColors(colors), typography = MaterialType, content = content)
+        MaterialTheme(colorScheme = materialColors(colors), typography = MaterialType) {
+            CompositionLocalProvider(
+                LocalRippleConfiguration provides null,
+                LocalIndication provides NoIndication,
+                content = content,
+            )
+        }
     }
 }

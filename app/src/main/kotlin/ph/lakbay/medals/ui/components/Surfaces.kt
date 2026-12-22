@@ -1,0 +1,181 @@
+package ph.lakbay.medals.ui.components
+
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import ph.lakbay.medals.ui.theme.Corners
+import ph.lakbay.medals.ui.theme.LakbayTheme
+import ph.lakbay.medals.ui.theme.LakbayType
+import ph.lakbay.medals.ui.theme.Space
+
+/** A bottom sheet (design section 5.9): flat, rounded on top, with a violet edge in dark mode. */
+@Composable
+fun SheetSurface(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LakbayTheme.colors
+    val shape = RoundedCornerShape(topStart = Corners.sheet, topEnd = Corners.sheet)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.background)
+            .drawWithContent {
+                drawContent()
+                colors.sheetEdge?.let { edge ->
+                    val radius = Corners.sheet.toPx()
+                    clipRect(bottom = radius) {
+                        drawRoundRect(
+                            edge,
+                            Offset(0f, 0.5.dp.toPx()),
+                            Size(size.width, size.height + radius),
+                            CornerRadius(radius),
+                            style = Stroke(1.dp.toPx()),
+                        )
+                    }
+                }
+            }.padding(start = Space.xl, end = Space.xl, top = Space.xxl, bottom = Space.xl),
+        content = content,
+    )
+}
+
+/** A sheet over the scrim that keeps focus. The close button or Back closes it; tapping outside does not. */
+@Composable
+fun LakbayDialog(
+    onClose: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onClose,
+        properties =
+            DialogProperties(
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
+    ) {
+        // The scrim is drawn here, so the window's own dimming is switched off.
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        }
+        Box(
+            Modifier.fillMaxSize().background(LakbayTheme.colors.scrim).statusBarsPadding(),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            SheetSurface {
+                Box(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), content = content)
+                    IconAction("close", "Close", onClose, Modifier.align(Alignment.TopEnd))
+                }
+            }
+        }
+    }
+}
+
+enum class NavItem(
+    val label: String,
+    val icon: String,
+) {
+    MAP("Map", "nav-map"),
+    MEDALS("Medals", "nav-medals"),
+    PROFILE("Profile", "nav-profile"),
+}
+
+/** The bottom navigation bar (design section 5.3): 64 of content above the system gesture area. */
+@Composable
+fun LakbayNavBar(
+    active: NavItem,
+    onPick: (NavItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LakbayTheme.colors
+    Column(modifier.fillMaxWidth().background(colors.background)) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))
+        Row(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            for (item in NavItem.entries) {
+                val on = item == active
+                val color = if (on) colors.textLink else colors.textSecondary
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .focusRing()
+                        .clickable(role = Role.Tab) { onPick(item) }
+                        .semantics { selected = on }
+                        .padding(top = 12.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    SvgArt(
+                        "icons/${item.icon}${if (on) "-active" else ""}",
+                        26.dp,
+                        tint = color,
+                        hole = colors.background,
+                    )
+                    Text(
+                        item.label,
+                        style = if (on) LakbayType.nav.copy(fontWeight = FontWeight.Bold) else LakbayType.nav,
+                        color = color,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A page title that screen readers announce as a heading. */
+@Composable
+fun Heading(
+    text: String,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = LakbayType.titleLg,
+    align: androidx.compose.ui.text.style.TextAlign? = null,
+) {
+    Text(
+        text,
+        modifier.semantics { heading() },
+        style = style,
+        color = LakbayTheme.colors.textPrimary,
+        textAlign = align,
+    )
+}
