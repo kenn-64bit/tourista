@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,8 @@ import ph.lakbay.medals.ui.components.focusRing
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.medals.ui.theme.LakbayType
 import ph.lakbay.medals.ui.theme.Space
+
+private const val LARGE_TEXT = 1.5f
 
 /** What the person sees after leaving the profile, shown on the sign-in screen. */
 const val NOTICE_SIGNED_OUT = "You are signed out."
@@ -265,8 +268,13 @@ private fun ProfileRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Space.m),
         ) {
-            Text(title, Modifier.weight(1f), style = LakbayType.body, color = colors.textPrimary)
-            if (value != null) Text(value, style = LakbayType.body, color = colors.textSecondary)
+            // At large text sizes the value goes under the title, or the two squeeze each other.
+            val stacked = LocalDensity.current.fontScale >= LARGE_TEXT
+            Column(Modifier.weight(1f).padding(vertical = if (stacked) Space.s else 0.dp)) {
+                Text(title, style = LakbayType.body, color = colors.textPrimary)
+                if (stacked && value != null) Text(value, style = LakbayType.body, color = colors.textSecondary)
+            }
+            if (!stacked && value != null) Text(value, style = LakbayType.body, color = colors.textSecondary)
             Icon("chevron-right", colors.textSecondary, size = 20.dp)
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(colors.divider))

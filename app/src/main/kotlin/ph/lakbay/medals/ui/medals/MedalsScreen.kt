@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -85,15 +86,7 @@ fun MedalsScreen(
     val ordered = LandmarkSearch.caseOrder(entries)
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.xxl, end = Space.xxl, top = Space.s)) {
-            Heading("Medals", Modifier.weight(1f).alignByBaseline())
-            Text(
-                progress.text,
-                Modifier.alignByBaseline(),
-                style = LakbayType.label,
-                color = LakbayTheme.colors.textPrimary,
-            )
-        }
+        MedalsHeader(progress.text)
         ProgressMarkers(
             ordered.map { it.landmark.shape },
             progress.earned,
@@ -103,6 +96,24 @@ fun MedalsScreen(
         when {
             tab == 0 -> CollectionGrid(entries, ordered, onOpen, onOpenMap)
             else -> MedalCase(ordered, onOpen, onOpenMap)
+        }
+    }
+}
+
+/** The title and the count. At large text sizes the count goes under the title, so neither is broken in two. */
+@Composable
+internal fun MedalsHeader(count: String) {
+    val padded = Modifier.fillMaxWidth().padding(start = Space.xxl, end = Space.xxl, top = Space.s)
+    val color = LakbayTheme.colors.textPrimary
+    if (LocalDensity.current.fontScale >= LARGE_TEXT) {
+        Column(padded) {
+            Heading("Medals")
+            Text(count, style = LakbayType.label, color = color)
+        }
+    } else {
+        Row(padded) {
+            Heading("Medals", Modifier.weight(1f).padding(end = Space.m).alignByBaseline())
+            Text(count, Modifier.alignByBaseline(), style = LakbayType.label, color = color)
         }
     }
 }
@@ -278,7 +289,7 @@ private fun FirstMedalCard(onOpenMap: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.m)) {
                 Text(
                     "${index + 1}",
-                    Modifier.size(36.dp),
+                    Modifier.widthIn(min = 36.dp),
                     style = LakbayType.titleXl.copy(fontSize = 30.sp),
                     color = if (colors.isDark) colors.accent else colors.textOnCard,
                     textAlign = TextAlign.Center,

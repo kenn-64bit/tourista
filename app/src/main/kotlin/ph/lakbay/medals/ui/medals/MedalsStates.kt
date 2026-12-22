@@ -42,15 +42,7 @@ fun MedalsLoading(
     onTab: (Int) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(start = Space.xxl, end = Space.xxl, top = Space.s)) {
-            Heading("Medals", Modifier.weight(1f).alignByBaseline())
-            Text(
-                "Loading medals",
-                Modifier.alignByBaseline(),
-                style = LakbayType.label,
-                color = LakbayTheme.colors.textPrimary,
-            )
-        }
+        MedalsHeader("Loading medals")
         ProgressMarkers(
             LandmarkCatalogue.landmarks.map { it.shape },
             earned = 0,
