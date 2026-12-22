@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
@@ -40,6 +41,7 @@ import ph.lakbay.core.gallery.MedalEntry
 import ph.lakbay.medals.ui.map.MapScreen
 import ph.lakbay.medals.ui.medals.MedalsScreen
 import ph.lakbay.medals.ui.profile.ProfileScreen
+import ph.lakbay.medals.ui.scan.ScannerScreen
 
 private enum class Tab(
     val label: String,
@@ -72,6 +74,8 @@ fun MainShell(
     var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
     var reload by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf<Loaded>(Loaded.Loading) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    var notice by remember { mutableStateOf<String?>(null) }
 
     // The server decides what this person may see, so the list is asked for again each time the app comes back.
     LaunchedEffect(resumeTick, reload) {
@@ -88,7 +92,31 @@ fun MainShell(
         }
     }
 
+    val ready = loaded as? Loaded.Ready
+    if (scanning && ready != null) {
+        ScannerScreen(
+            api,
+            ready.entries,
+            onAwarded = {
+                reload++
+                tab = Tab.MEDALS
+            },
+            onClose = {
+                notice = it
+                scanning = false
+            },
+        )
+        return
+    }
+
     Column(Modifier.fillMaxSize()) {
+        notice?.let { message ->
+            Text(
+                message,
+                Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         Box(
             Modifier
                 .weight(1f)
@@ -112,7 +140,17 @@ fun MainShell(
                         }
 
                         is Loaded.Ready -> {
-                            if (tab == Tab.MAP) MapScreen(state.entries, onScan = null) else MedalsScreen(state.entries)
+                            if (tab == Tab.MAP) {
+                                MapScreen(
+                                    state.entries,
+                                    onScan = {
+                                        notice = null
+                                        scanning = true
+                                    },
+                                )
+                            } else {
+                                MedalsScreen(state.entries)
+                            }
                         }
                     }
                 }
