@@ -2,29 +2,42 @@ package ph.lakbay.medals.ui
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ph.lakbay.core.LandmarkCatalogue
+import ph.lakbay.core.MedalShape
+import ph.lakbay.medals.ui.components.hexagonPath
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import java.io.IOException
 import kotlin.math.PI
@@ -100,12 +113,14 @@ fun MedalImage(
     rim: Dp = 0.dp,
 ) {
     val context = LocalContext.current
+    var missing by remember(landmarkId, back, maxPx) { mutableStateOf(false) }
     val bitmap by produceState<ImageBitmap?>(null, landmarkId, back, maxPx) {
         value = withContext(Dispatchers.IO) { loadMedalBitmap(context, landmarkId, back, maxPx) }
+        missing = value == null
     }
     val loaded = bitmap
     if (loaded == null) {
-        Box(modifier)
+        if (missing) MissingPicture(landmarkId, modifier, contentDescription) else Box(modifier)
         return
     }
     val rimColor = LakbayTheme.colors.accent
@@ -121,4 +136,35 @@ fun MedalImage(
         modifier = if (locked) edged.alpha(LOCKED_ALPHA) else edged,
         colorFilter = if (locked) ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) else null,
     )
+}
+
+/** Stands in for a medal whose file cannot be read (design section 5.8). No other picture is ever put there. */
+@Composable
+private fun MissingPicture(
+    landmarkId: String,
+    modifier: Modifier,
+    description: String?,
+) {
+    val colors = LakbayTheme.colors
+    val round = LandmarkCatalogue.byId(landmarkId)?.shape == MedalShape.ROUND
+    val spoken = if (description == null) modifier else modifier.semantics { contentDescription = description }
+    Canvas(spoken) {
+        if (round) drawCircle(colors.skeleton) else drawPath(hexagonPath(size), colors.skeleton)
+        val side = size.minDimension
+        drawCircle(colors.background, side * 0.3f)
+        // A frame with a hill in it: the usual sign for a picture.
+        val frame = side * 0.28f
+        val corner = Offset(center.x - frame / 2, center.y - frame / 2)
+        val line = Stroke(2.dp.toPx(), join = StrokeJoin.Round)
+        drawRect(colors.textSecondary, corner, Size(frame, frame), style = line)
+        val hill =
+            Path().apply {
+                moveTo(corner.x, corner.y + frame * 0.8f)
+                lineTo(corner.x + frame * 0.35f, corner.y + frame * 0.45f)
+                lineTo(corner.x + frame * 0.55f, corner.y + frame * 0.65f)
+                lineTo(corner.x + frame * 0.72f, corner.y + frame * 0.5f)
+                lineTo(corner.x + frame, corner.y + frame * 0.78f)
+            }
+        drawPath(hill, colors.textSecondary, style = line)
+    }
 }

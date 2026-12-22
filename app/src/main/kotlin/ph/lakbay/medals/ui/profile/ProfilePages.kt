@@ -168,7 +168,7 @@ private fun PhonePicture(
     }
 }
 
-private fun savedLine(
+internal fun savedLine(
     context: android.content.Context,
     millis: Long,
 ): String {

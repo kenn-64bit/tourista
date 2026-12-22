@@ -108,7 +108,7 @@ fun MedalsScreen(
 }
 
 @Composable
-private fun Tabs(
+internal fun Tabs(
     active: Int,
     onTab: (Int) -> Unit,
 ) {

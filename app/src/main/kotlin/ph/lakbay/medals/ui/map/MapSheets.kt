@@ -180,6 +180,7 @@ private fun LandmarkRow(
 fun LandmarkSheetContent(
     entry: MedalEntry,
     onScan: (() -> Unit)?,
+    online: Boolean,
     onDirections: () -> Unit,
 ) {
     val colors = LakbayTheme.colors
@@ -202,8 +203,20 @@ fun LandmarkSheetContent(
         color = colors.textPrimary,
     )
     Row(Modifier.fillMaxWidth().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (onScan != null) LakbayButton("Scan QR code", onScan, Modifier.weight(181f), icon = "scan-qr")
-        LakbayButton("Directions", onDirections, Modifier.weight(159f), kind = ButtonKind.SECOND)
+        if (onScan !=
+            null
+        ) {
+            LakbayButton("Scan QR code", onScan, Modifier.weight(181f), ready = online, icon = "scan-qr")
+        }
+        LakbayButton("Directions", onDirections, Modifier.weight(159f), kind = ButtonKind.SECOND, ready = online)
+    }
+    if (!online) {
+        Text(
+            "Scanning and directions need a connection.",
+            Modifier.padding(top = 12.dp),
+            style = LakbayType.bodySmall,
+            color = colors.textSecondary,
+        )
     }
 }
 

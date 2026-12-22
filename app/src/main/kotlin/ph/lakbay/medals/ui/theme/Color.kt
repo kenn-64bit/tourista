@@ -118,6 +118,8 @@ object FixedColors {
     val scanner = Palette.Jet
     val onScanner = Palette.White
     val flash = Palette.White
+    val loadingPill = Palette.Indigo
+    val onLoadingPill = Palette.White
 }
 
 val LightColors =

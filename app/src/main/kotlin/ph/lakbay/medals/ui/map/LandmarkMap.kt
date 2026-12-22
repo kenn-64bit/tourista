@@ -41,6 +41,7 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 import ph.lakbay.core.gallery.MedalEntry
+import ph.lakbay.core.gallery.OfflineArea
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.core.gallery.MapView as MapGeometry
 
@@ -222,11 +223,18 @@ private fun frame(
         map.cameraPosition = position
         return
     }
-    val box = MapGeometry.boundsOf(entries.map { it.server.latitude to it.server.longitude }) ?: return
+    val box = MapGeometry.boundsOf(entries.map { it.server.latitude to it.server.longitude })
+    // Nothing to frame yet: show the province.
+    val bounds =
+        if (box == null) {
+            LatLngBounds.from(OfflineArea.NORTH, OfflineArea.EAST, OfflineArea.SOUTH, OfflineArea.WEST)
+        } else {
+            LatLngBounds.from(box.north, box.east, box.south, box.west)
+        }
     val edge = (EDGE_DP * density).toInt()
     map.moveCamera(
         CameraUpdateFactory.newLatLngBounds(
-            LatLngBounds.from(box.north, box.east, box.south, box.west),
+            bounds,
             edge,
             (TOP_ROOM_DP * density).toInt(),
             edge,

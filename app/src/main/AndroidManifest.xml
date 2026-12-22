@@ -3,6 +3,8 @@
 
     <!-- Map tiles, and later the server. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To show the offline version of a screen. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <!-- Scanner: the camera to read the QR, precise location because the server checks the distance. -->
     <uses-permission android:name="android.permission.CAMERA" />

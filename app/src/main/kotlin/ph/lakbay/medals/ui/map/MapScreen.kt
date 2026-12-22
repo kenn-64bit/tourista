@@ -84,6 +84,8 @@ fun MapScreen(
     entries: List<MedalEntry>,
     memory: MapMemory,
     onScan: ((MedalEntry) -> Unit)?,
+    online: Boolean = true,
+    savedMap: String? = null,
 ) {
     val context = LocalContext.current
     var credits by remember { mutableStateOf(false) }
@@ -155,6 +157,7 @@ fun MapScreen(
                             LandmarkSheetContent(
                                 selected,
                                 onScan?.let { scan -> { scan(selected) } },
+                                online,
                             ) { openDirections(context, selected) }
                         }
                     }
@@ -166,7 +169,10 @@ fun MapScreen(
         if (memory.searching) {
             SearchField(memory.query, { memory.query = it }, ::closeSearch, top)
         } else {
-            SearchButton({ memory.searching = true }, top)
+            Column(top, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SearchButton({ memory.searching = true })
+                if (!online) OfflineBanner(savedMap)
+            }
         }
     }
 

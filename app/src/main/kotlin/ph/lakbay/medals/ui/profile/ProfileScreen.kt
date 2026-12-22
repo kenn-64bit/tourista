@@ -130,7 +130,7 @@ fun ProfileScreen(
             Column(Modifier.fillMaxWidth().padding(horizontal = Space.xxl)) {
                 profile?.let {
                     Identity(it.displayName, email)
-                    MedalsRow(entries, onMedals)
+                    if (entries.isNotEmpty()) MedalsRow(entries, onMedals)
                 }
                 problem?.let {
                     AlertBox(it, Modifier.padding(top = Space.l))

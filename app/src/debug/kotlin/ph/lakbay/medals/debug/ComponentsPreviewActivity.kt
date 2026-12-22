@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import ph.lakbay.core.LandmarkCatalogue
 import ph.lakbay.core.MedalShape
 import ph.lakbay.core.api.CatalogueLandmark
 import ph.lakbay.core.gallery.MedalEntry
+import ph.lakbay.medals.ui.MedalImage
 import ph.lakbay.medals.ui.components.ButtonKind
 import ph.lakbay.medals.ui.components.LakbayButton
 import ph.lakbay.medals.ui.components.LakbayNavBar
@@ -40,6 +42,9 @@ import ph.lakbay.medals.ui.components.Toast
 import ph.lakbay.medals.ui.components.ToastHost
 import ph.lakbay.medals.ui.components.ToastKind
 import ph.lakbay.medals.ui.components.ToastState
+import ph.lakbay.medals.ui.map.MapLoading
+import ph.lakbay.medals.ui.medals.MedalsFailed
+import ph.lakbay.medals.ui.medals.MedalsLoading
 import ph.lakbay.medals.ui.reveal.MedalRevealScreen
 import ph.lakbay.medals.ui.reveal.RevealFacts
 import ph.lakbay.medals.ui.scan.ScanBlocked
@@ -51,7 +56,7 @@ import ph.lakbay.medals.ui.theme.LakbayTheme
 
 /**
  * Debug-only test screen for the shared parts of the design. Start it with `--es screen reveal`, `checking`,
- * `refused` or `blocked` to see those states, which need a real marker or a refused permission in the app.
+ * `refused`, `blocked`, `mapLoading`, `medalsLoading`, `medalsFailed` or `missing` to see those states, which need a real marker or a refused permission in the app.
  */
 class ComponentsPreviewActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,11 +67,33 @@ class ComponentsPreviewActivity : ComponentActivity() {
             LakbayTheme {
                 when (screen) {
                     "reveal" -> RevealPreview()
+                    "medalsLoading" -> InShell { MedalsLoading(0) {} }
+                    "medalsFailed" -> InShell { MedalsFailed(DROPPED, {}) {} }
+                    "mapLoading" -> InShell { MapLoading() }
+                    "missing" -> InShell { MissingPreview() }
                     "checking", "refused", "blocked" -> ScanPreview(screen)
                     else -> ComponentsPreview()
                 }
             }
         }
+    }
+}
+
+private const val DROPPED = "The connection dropped. Medals you’ve earned are saved to your account."
+
+@Composable
+private fun InShell(content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxSize().background(LakbayTheme.colors.background)) {
+        Box(Modifier.weight(1f).statusBarsPadding()) { content() }
+        LakbayNavBar(NavItem.MEDALS, {})
+    }
+}
+
+@Composable
+private fun MissingPreview() {
+    Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // A landmark with a file that is not there cannot be made from outside, so an unknown id stands in.
+        MedalImage("no-such-landmark", Modifier.size(width = 121.dp, height = 134.dp))
     }
 }
 

@@ -1,6 +1,5 @@
 package ph.lakbay.medals.ui.shell
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -13,12 +12,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,8 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import ph.lakbay.core.api.ApiError
@@ -40,6 +34,7 @@ import ph.lakbay.core.api.LakbayApi
 import ph.lakbay.core.auth.plainMessage
 import ph.lakbay.core.gallery.Gallery
 import ph.lakbay.core.gallery.MedalEntry
+import ph.lakbay.medals.LakbayApp
 import ph.lakbay.medals.ui.admin.ManageLandmarksScreen
 import ph.lakbay.medals.ui.components.LakbayNavBar
 import ph.lakbay.medals.ui.components.NavItem
@@ -47,12 +42,18 @@ import ph.lakbay.medals.ui.components.Toast
 import ph.lakbay.medals.ui.components.ToastHost
 import ph.lakbay.medals.ui.components.ToastKind
 import ph.lakbay.medals.ui.components.ToastState
+import ph.lakbay.medals.ui.map.MapLoading
 import ph.lakbay.medals.ui.map.MapMemory
 import ph.lakbay.medals.ui.map.MapScreen
 import ph.lakbay.medals.ui.medals.MedalDetailScreen
+import ph.lakbay.medals.ui.medals.MedalsFailed
+import ph.lakbay.medals.ui.medals.MedalsLoading
 import ph.lakbay.medals.ui.medals.MedalsScreen
 import ph.lakbay.medals.ui.profile.ProfileScreen
+import ph.lakbay.medals.ui.profile.savedLine
 import ph.lakbay.medals.ui.scan.ScannerScreen
+
+private const val DROPPED = "The connection dropped. Medals you’ve earned are saved to your account."
 
 private enum class Tab { MAP, MEDALS, PROFILE }
 
@@ -91,11 +92,14 @@ fun MainShell(
     }
     val mapMemory = rememberSaveable(saver = MapMemory.Saver) { MapMemory() }
     val typing = WindowInsets.isImeVisible
+    val online = rememberOnline()
+    val context = LocalContext.current
+    val offlineMap = (context.applicationContext as LakbayApp).offlineMap
     var medalsTab by rememberSaveable { mutableIntStateOf(0) }
     var openedMedal by rememberSaveable { mutableStateOf<String?>(null) }
 
     // The server decides what this person may see, so the list is asked for again each time the app comes back.
-    LaunchedEffect(resumeTick, reload) {
+    LaunchedEffect(resumeTick, reload, online) {
         when (val result = withContext(Dispatchers.IO) { api.catalogue() }) {
             is ApiResult.Ok -> {
                 loaded = Loaded.Ready(Gallery.entries(result.value))
@@ -104,7 +108,10 @@ fun MainShell(
             is ApiResult.Failure -> {
                 if (result.error == ApiError.NOT_SIGNED_IN) onLeft(null)
                 // Keep showing what we already had when a refresh fails.
-                if (loaded !is Loaded.Ready) loaded = Loaded.Failed(result.error.plainMessage())
+                if (loaded !is Loaded.Ready) {
+                    val dropped = result.error == ApiError.NETWORK
+                    loaded = Loaded.Failed(if (dropped) DROPPED else result.error.plainMessage())
+                }
             }
         }
     }
@@ -160,7 +167,7 @@ fun MainShell(
                 .fillMaxWidth()
                 // The map draws under the status bar; its own controls keep clear of it.
                 .then(
-                    if (tab == Tab.MAP && loaded is Loaded.Ready) {
+                    if (tab == Tab.MAP && loaded !is Loaded.Failed) {
                         Modifier
                     } else {
                         Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
@@ -189,11 +196,15 @@ fun MainShell(
                 else -> {
                     when (val state = loaded) {
                         Loaded.Loading -> {
-                            Centered("Loading…")
+                            if (tab == Tab.MAP) MapLoading() else MedalsLoading(medalsTab) { medalsTab = it }
                         }
 
                         is Loaded.Failed -> {
-                            Failure(state.message) { reload++ }
+                            val retry: () -> Unit = {
+                                loaded = Loaded.Loading
+                                reload++
+                            }
+                            MedalsFailed(state.message, retry, if (tab == Tab.MEDALS) ({ tab = Tab.MAP }) else null)
                         }
 
                         is Loaded.Ready -> {
@@ -202,6 +213,9 @@ fun MainShell(
                                     state.entries,
                                     mapMemory,
                                     onScan = { scanning = true },
+                                    online = online,
+                                    savedMap =
+                                        offlineMap.savedAt?.let { "Map s" + savedLine(context, it).drop(1) },
                                 )
                             } else {
                                 MedalsScreen(
@@ -221,25 +235,5 @@ fun MainShell(
         // The keyboard covers the bar, so it is left out while typing.
         // The profile pages have no bar; their back arrow leads to the map.
         if (!typing && tab != Tab.PROFILE) LakbayNavBar(NavItem.valueOf(tab.name), { tab = Tab.valueOf(it.name) })
-    }
-}
-
-@Composable
-private fun Centered(text: String) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text(text) }
-}
-
-@Composable
-private fun Failure(
-    message: String,
-    retry: () -> Unit,
-) {
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(message, textAlign = TextAlign.Center)
-        Button(onClick = retry, modifier = Modifier.padding(top = 12.dp)) { Text("Try again") }
     }
 }
