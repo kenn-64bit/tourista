@@ -1,0 +1,4 @@
+#!/bin/sh
+# Full verification before anything leaves this computer.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec python3 tools/verify/verify.py --mode full --protected-base merge-base

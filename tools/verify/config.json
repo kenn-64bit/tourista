@@ -1,0 +1,255 @@
+{
+  "base_branch": "main",
+  "guard_active": true,
+  "postgres_image": "postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325",
+  "gradle_modules": {
+    "core": {
+      "kind": "jvm",
+      "compile": ":core:compileKotlin",
+      "test": ":core:test",
+      "min_tests": 1
+    },
+    "platform": {
+      "kind": "android",
+      "compile": ":platform:compileDebugKotlin",
+      "resources": ":platform:compileDebugLibraryResources",
+      "lint": ":platform:lintDebug",
+      "test": ":platform:testDebugUnitTest"
+    },
+    "app": {
+      "kind": "android",
+      "compile": ":app:compileDebugKotlin",
+      "resources": ":app:processDebugResources",
+      "lint": ":app:lintDebug",
+      "test": ":app:testDebugUnitTest",
+      "apk": "app/build/outputs/apk/debug/app-debug.apk",
+      "assemble": ":app:assembleDebug"
+    },
+    "station": {
+      "kind": "android",
+      "compile": ":station:compileDebugKotlin",
+      "resources": ":station:processDebugResources",
+      "lint": ":station:lintDebug",
+      "test": ":station:testDebugUnitTest",
+      "apk": "station/build/outputs/apk/debug/station-debug.apk",
+      "assemble": ":station:assembleDebug"
+    }
+  },
+  "scopes": [
+    {
+      "name": "kotlin",
+      "globs": [
+        "**/*.kt",
+        "**/*.kts",
+        "**/*.java"
+      ],
+      "checks": [
+        "anticheat",
+        "ktlint",
+        "compile"
+      ]
+    },
+    {
+      "name": "android-resources",
+      "globs": [
+        "**/src/*/res/**",
+        "**/AndroidManifest.xml"
+      ],
+      "checks": [
+        "anticheat",
+        "resources"
+      ]
+    },
+    {
+      "name": "sql",
+      "globs": [
+        "backend/**/*.sql",
+        "tools/verify/sql/**"
+      ],
+      "checks": [
+        "anticheat",
+        "sql"
+      ]
+    },
+    {
+      "name": "python",
+      "globs": [
+        "tools/**/*.py"
+      ],
+      "checks": [
+        "anticheat",
+        "pycompile"
+      ]
+    },
+    {
+      "name": "json",
+      "globs": [
+        "**/*.json"
+      ],
+      "checks": [
+        "json"
+      ]
+    },
+    {
+      "name": "gradle-config",
+      "globs": [
+        "gradle/**",
+        "gradle.properties",
+        ".editorconfig"
+      ],
+      "checks": [
+        "anticheat"
+      ]
+    },
+    {
+      "name": "no-check",
+      "globs": [
+        "**/*.md",
+        "**/*.png",
+        "**/*.webp",
+        "**/*.svg",
+        ".gitignore",
+        "CODEOWNERS",
+        ".githooks/*",
+        ".github/**",
+        ".claude/**",
+        "evals/**",
+        "gradlew",
+        "gradlew.bat"
+      ],
+      "checks": [
+        "anticheat"
+      ],
+      "reason": "documentation, images or tool wiring with nothing to compile or lint; covered by anticheat and protected-path checks where relevant"
+    }
+  ],
+  "protected_paths": [
+    "specs/**",
+    "evals/**",
+    "tools/verify/**",
+    ".codex/**",
+    ".cursor/hooks.json",
+    ".gemini/settings.json",
+    ".github/hooks/**",
+    ".github/workflows/verify.yml",
+    ".githooks/**",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "CODEOWNERS",
+    ".editorconfig",
+    ".claude/**",
+    "gradle/wrapper/**",
+    "gradlew",
+    "gradlew.bat",
+    ".gitignore"
+  ],
+  "append_only_paths": [
+    "**/src/test/**",
+    "**/src/androidTest/**",
+    "**/src/testDebug/**",
+    "backend/tests/**",
+    "**/src/testFixtures/**"
+  ],
+  "test_paths": [
+    "**/src/test/**",
+    "**/src/androidTest/**",
+    "backend/tests/**",
+    "**/src/testFixtures/**"
+  ],
+  "secret_allow_paths": [
+    "LAKBAY_FINAL.md",
+    "Cavite medals final set.md",
+    "Evaluation-Template.md",
+    "AGENTS.md",
+    "README.md",
+    "tools/verify/**",
+    "evals/**",
+    "**/src/test/**",
+    "backend/tests/**"
+  ],
+  "test_vector_secret_hex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+  "required_gitignore": [
+    "local.properties",
+    ".verify/",
+    "*.jks",
+    ".env"
+  ],
+  "approved_loosening": [
+    {
+      "line": "disable += \"GradleDependency\"",
+      "reason": "update-available notices are not defects; versions are reviewed by hand"
+    },
+    {
+      "line": "disable += \"AndroidGradlePluginVersion\"",
+      "reason": "update-available notice, not a defect"
+    },
+    {
+      "line": "disable += \"NewerVersionAvailable\"",
+      "reason": "update-available notice, not a defect"
+    },
+    {
+      "line": "disable += \"OldTargetApi\"",
+      "reason": "spec section 2 fixes targetSdk at 36"
+    },
+    {
+      "line": "disable += \"ObsoleteLintCustomCheck\"",
+      "reason": "androidx.lifecycle lint jar cannot load in this AGP; third-party lint jar, not our code"
+    }
+  ],
+  "approved_skips": [],
+  "timeouts_seconds": {
+    "git": 30,
+    "gradle": 900,
+    "docker": 300,
+    "default": 120
+  },
+  "apk_hex_allow": [
+    {
+      "value": "64bbee9deb17f2433a2f464e7880a82f306bf117c38a5da5e35bd2560d29022a",
+      "reason": "constant found in four dex files next to androidx.compose.runtime strings; a library constant, not a per-station secret"
+    }
+  ],
+  "required_settings": [
+    {
+      "file": "build.gradle.kts",
+      "line": "compilerOptions.allWarningsAsErrors.set(true)"
+    },
+    {
+      "file": ".editorconfig",
+      "line": "ktlint_code_style = ktlint_official"
+    },
+    {
+      "file": "app/build.gradle.kts",
+      "line": "warningsAsErrors = true"
+    },
+    {
+      "file": "app/build.gradle.kts",
+      "line": "abortOnError = true"
+    },
+    {
+      "file": "station/build.gradle.kts",
+      "line": "warningsAsErrors = true"
+    },
+    {
+      "file": "station/build.gradle.kts",
+      "line": "abortOnError = true"
+    },
+    {
+      "file": "platform/build.gradle.kts",
+      "line": "warningsAsErrors = true"
+    },
+    {
+      "file": "platform/build.gradle.kts",
+      "line": "abortOnError = true"
+    }
+  ],
+  "hidden_file_globs": [
+    "**/src/**",
+    "backend/**",
+    ".claude/**",
+    "evals/**",
+    "tools/**",
+    ".githooks/**",
+    ".github/**"
+  ]
+}

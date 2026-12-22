@@ -19,6 +19,19 @@ android {
         compose = true
     }
 
+    lint {
+        warningsAsErrors = true
+        abortOnError = true
+        // Newer-version notices are not defects; dependency updates are reviewed by hand.
+        disable += "GradleDependency"
+        disable += "AndroidGradlePluginVersion"
+        disable += "NewerVersionAvailable"
+        // The spec fixes targetSdk at 36 even though a newer SDK is installed.
+        disable += "OldTargetApi"
+        // androidx.lifecycle ships a lint jar this AGP cannot load; lint reports it as an error, not a code defect.
+        disable += "ObsoleteLintCustomCheck"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17

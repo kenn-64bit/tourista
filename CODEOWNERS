@@ -1,0 +1,12 @@
+# Protected paths need review from the owner. Replace the placeholder with the real GitHub username.
+# (Until then this file protects nothing on GitHub.)
+/tools/verify/            @REPLACE-WITH-GITHUB-USERNAME
+/evals/                   @REPLACE-WITH-GITHUB-USERNAME
+/.githooks/               @REPLACE-WITH-GITHUB-USERNAME
+/.github/workflows/       @REPLACE-WITH-GITHUB-USERNAME
+/.claude/                 @REPLACE-WITH-GITHUB-USERNAME
+/AGENTS.md                @REPLACE-WITH-GITHUB-USERNAME
+/CLAUDE.md                @REPLACE-WITH-GITHUB-USERNAME
+/CODEOWNERS               @REPLACE-WITH-GITHUB-USERNAME
+/.editorconfig            @REPLACE-WITH-GITHUB-USERNAME
+/backend/tests/           @REPLACE-WITH-GITHUB-USERNAME

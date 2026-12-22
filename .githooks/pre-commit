@@ -1,0 +1,4 @@
+#!/bin/sh
+# Verification on staged content. Bypassing with --no-verify is caught again by pre-push and CI.
+cd "$(git rev-parse --show-toplevel)" || exit 1
+exec python3 tools/verify/verify.py --mode staged
