@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +56,8 @@ import ph.lakbay.medals.ui.components.LakbayButton
 import ph.lakbay.medals.ui.components.LakbayDialog
 import ph.lakbay.medals.ui.components.LakbayTextField
 import ph.lakbay.medals.ui.components.LinkButton
+import ph.lakbay.medals.ui.components.LocalLeaving
+import ph.lakbay.medals.ui.components.PageTransition
 import ph.lakbay.medals.ui.components.focusRing
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.medals.ui.theme.LakbayType
@@ -109,66 +110,64 @@ fun ProfileScreen(
         }
     }
 
-    BackHandler { if (page == Page.MAIN) onBack() else page = Page.MAIN }
-    when (page) {
-        Page.OFFLINE -> {
-            OfflineMapPage { page = Page.MAIN }
-            return
-        }
-
-        Page.APPEARANCE -> {
-            AppearancePage { page = Page.MAIN }
-            return
-        }
-
-        Page.MAIN -> {
-            Unit
-        }
-    }
-
-    val colors = LakbayTheme.colors
-    BoxWithConstraints(Modifier.fillMaxSize().navigationBarsPadding()) {
-        Column(Modifier.verticalScroll(rememberScrollState()).heightIn(min = maxHeight)) {
-            IconAction("back", "Back to map", onBack, Modifier.padding(start = Space.m, top = Space.xs))
-            Column(Modifier.fillMaxWidth().padding(horizontal = Space.xxl)) {
-                profile?.let {
-                    Identity(it.displayName, email)
-                    if (entries.isNotEmpty()) MedalsRow(entries, onMedals)
-                }
-                problem?.let {
-                    AlertBox(it, Modifier.padding(top = Space.l))
-                    if (profile == null) LinkButton("Try again", { attempt++ })
-                }
-                ProfileRow("Offline map") { page = Page.OFFLINE }
-                val appearance = (LocalContext.current.applicationContext as LakbayApp).appearance
-                ProfileRow("Appearance", value = appearance.mode.label) { page = Page.APPEARANCE }
-                if (profile?.isAdmin == true) ProfileRow("Manage landmarks", onClick = onManage)
+    BackHandler(!LocalLeaving.current) { if (page == Page.MAIN) onBack() else page = Page.MAIN }
+    PageTransition(page, depth = { if (it == Page.MAIN) 0 else 1 }) { shown ->
+        when (shown) {
+            Page.OFFLINE -> {
+                OfflineMapPage { page = Page.MAIN }
             }
-            // Pushes the two account buttons to the bottom of a tall screen.
-            Box(Modifier.weight(1f).heightIn(min = Space.xl))
-            Column(Modifier.fillMaxWidth().padding(horizontal = Space.xxl, vertical = Space.s)) {
-                LakbayButton(
-                    "Sign out",
-                    {
-                        busy = true
-                        scope.launch {
-                            withContext(Dispatchers.IO) { api.signOut() }
-                            busy = false
-                            onLeft(NOTICE_SIGNED_OUT)
+
+            Page.APPEARANCE -> {
+                AppearancePage { page = Page.MAIN }
+            }
+
+            Page.MAIN -> {
+                val colors = LakbayTheme.colors
+                Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        IconAction("back", "Back to map", onBack, Modifier.padding(start = Space.m, top = Space.xs))
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Space.xxl)) {
+                            profile?.let {
+                                Identity(it.displayName, email)
+                                if (entries.isNotEmpty()) MedalsRow(entries, onMedals)
+                            }
+                            problem?.let {
+                                AlertBox(it, Modifier.padding(top = Space.l))
+                                if (profile == null) LinkButton("Try again", { attempt++ })
+                            }
+                            ProfileRow("Offline map") { page = Page.OFFLINE }
+                            val appearance = (LocalContext.current.applicationContext as LakbayApp).appearance
+                            ProfileRow("Appearance", value = appearance.mode.label) { page = Page.APPEARANCE }
+                            if (profile?.isAdmin == true) ProfileRow("Manage landmarks", onClick = onManage)
                         }
-                    },
-                    Modifier.fillMaxWidth(),
-                    kind = ButtonKind.SECOND,
-                    ready = !busy,
-                )
-                // Deleting asks for the username, so it waits for the profile.
-                if (profile != null) {
-                    LinkButton(
-                        "Delete account",
-                        { confirmDelete = true },
-                        Modifier.fillMaxWidth(),
-                        color = colors.textDanger,
-                    )
+                        Column(Modifier.fillMaxWidth().padding(horizontal = Space.xxl, vertical = Space.xxxl)) {
+                            LakbayButton(
+                                "Sign out",
+                                {
+                                    busy = true
+                                    scope.launch {
+                                        withContext(Dispatchers.IO) { api.signOut() }
+                                        busy = false
+                                        onLeft(NOTICE_SIGNED_OUT)
+                                    }
+                                },
+                                Modifier.fillMaxWidth(),
+                                kind = ButtonKind.SECOND,
+                                ready = !busy,
+                            )
+                            // Deleting asks for the username, so it waits for the profile.
+                            if (profile != null) {
+                                // Well apart from Sign out, so one is not tapped for the other.
+                                Box(Modifier.height(48.dp))
+                                LinkButton(
+                                    "Delete account",
+                                    { confirmDelete = true },
+                                    Modifier.fillMaxWidth(),
+                                    color = LakbayTheme.colors.textDanger,
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }

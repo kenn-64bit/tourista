@@ -60,6 +60,7 @@ import ph.lakbay.medals.ui.components.LakbayButton
 import ph.lakbay.medals.ui.components.LinkButton
 import ph.lakbay.medals.ui.components.ProgressMarkers
 import ph.lakbay.medals.ui.components.reducedMotion
+import ph.lakbay.medals.ui.components.rememberSeconds
 import ph.lakbay.medals.ui.loadMedalBitmap
 import ph.lakbay.medals.ui.medals.FlippableMedal
 import ph.lakbay.medals.ui.medals.MedalMotion
@@ -154,6 +155,8 @@ fun MedalRevealScreen(
             )
         }
 
+    val seconds = rememberSeconds()
+
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)) {
         val density = LocalDensity.current.density
         // The frame covers the screen and stays centred across.
@@ -171,7 +174,7 @@ fun MedalRevealScreen(
                 }
             }
 
-        Box(Modifier.fillMaxSize().drawFrame { scene.stage(this, it) })
+        Box(Modifier.fillMaxSize().drawFrame { scene.stage(this, it, seconds.value) })
 
         if (medalShown) {
             val side = MEDAL_BOX * scale
@@ -200,7 +203,6 @@ fun MedalRevealScreen(
                         },
                     rim = 5.dp,
                     motion = motion,
-                    hint = false,
                     enabled = ready,
                 )
             }

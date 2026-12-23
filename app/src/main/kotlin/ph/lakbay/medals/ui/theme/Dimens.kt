@@ -37,8 +37,13 @@ object Motion {
     const val FLIP_MS = 700
     const val PULSE_MS = 1600
     const val SPINNER_MS = 1000
+    const val TAB_MS = 220
+    const val PAGE_IN_MS = 300
+    const val PAGE_OUT_MS = 220
+    const val SHEET_MS = 280
 
     val press = EaseOut
+    val smooth = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     val toastIn = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)
     val toastOut = EaseIn
     val flip = CubicBezierEasing(0.3f, 0.8f, 0.3f, 1f)

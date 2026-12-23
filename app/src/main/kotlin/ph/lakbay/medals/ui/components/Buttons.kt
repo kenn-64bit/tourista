@@ -1,13 +1,10 @@
 package ph.lakbay.medals.ui.components
 
 import android.graphics.Paint
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,7 +49,6 @@ import ph.lakbay.medals.ui.theme.ButtonPaint
 import ph.lakbay.medals.ui.theme.Corners
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.medals.ui.theme.LakbayType
-import ph.lakbay.medals.ui.theme.Motion
 import ph.lakbay.medals.ui.theme.Space
 
 /** The keyboard focus ring of design section 6.8: 3 of ink, a 2 gap, then pink. */
@@ -71,6 +68,7 @@ fun Modifier.focusRing(corner: Dp = Corners.control): Modifier {
 }
 
 private const val PRESSED_SHADE = 0.08f
+private const val PRESSED_SHRINK = 0.03f
 
 /** Draws the raised look of design section 5.1 behind the content. [shade] darkens it while pressed. */
 @Composable
@@ -136,18 +134,19 @@ fun RaisedSurface(
     content: @Composable RowScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
     val still = reducedMotion()
-    val press by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        if (still) snap() else tween(Motion.PRESS_MS, easing = Motion.press),
-        label = "press",
-    )
+    val press = remember { Animatable(0f) }
+    LaunchedEffect(source) { followPresses(source, press) { still } }
     Row(
         modifier
-            .graphicsLayer { translationY = if (still) 0f else press * 1.dp.toPx() }
-            .focusRing()
-            .raised(paint, press * PRESSED_SHADE)
+            .graphicsLayer {
+                if (!still) {
+                    translationY = press.value * 1.dp.toPx()
+                    scaleX = 1f - press.value * PRESSED_SHRINK
+                    scaleY = scaleX
+                }
+            }.focusRing()
+            .raised(paint, press.value.coerceIn(0f, 1f) * PRESSED_SHADE)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,

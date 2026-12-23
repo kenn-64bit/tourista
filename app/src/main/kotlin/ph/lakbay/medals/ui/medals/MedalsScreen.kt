@@ -1,5 +1,9 @@
 package ph.lakbay.medals.ui.medals
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,10 +30,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -50,13 +57,18 @@ import ph.lakbay.core.gallery.MedalEntry
 import ph.lakbay.medals.ui.MedalImage
 import ph.lakbay.medals.ui.components.Heading
 import ph.lakbay.medals.ui.components.Icon
+import ph.lakbay.medals.ui.components.IconAction
 import ph.lakbay.medals.ui.components.LakbayButton
+import ph.lakbay.medals.ui.components.LocalLeaving
 import ph.lakbay.medals.ui.components.ProgressMarkers
+import ph.lakbay.medals.ui.components.TabTransition
 import ph.lakbay.medals.ui.components.focusRing
 import ph.lakbay.medals.ui.components.hexagonPath
+import ph.lakbay.medals.ui.components.reducedMotion
 import ph.lakbay.medals.ui.theme.Corners
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.medals.ui.theme.LakbayType
+import ph.lakbay.medals.ui.theme.Motion
 import ph.lakbay.medals.ui.theme.Space
 import java.time.ZoneId
 
@@ -86,6 +98,7 @@ fun MedalsScreen(
     val ordered = LandmarkSearch.caseOrder(entries)
 
     Column(Modifier.fillMaxSize()) {
+        MedalsBack(onOpenMap)
         MedalsHeader(progress.text)
         ProgressMarkers(
             ordered.map { it.landmark.shape },
@@ -93,11 +106,21 @@ fun MedalsScreen(
             Modifier.padding(start = Space.xl, end = 28.dp, top = 10.dp),
         )
         Tabs(tab, onTab)
-        when {
-            tab == 0 -> CollectionGrid(entries, ordered, onOpen, onOpenMap)
-            else -> MedalCase(ordered, onOpen, onOpenMap)
+        TabTransition(tab, order = { it }) { shown ->
+            if (shown == 0) {
+                CollectionGrid(entries, ordered, onOpen, onOpenMap)
+            } else {
+                MedalCase(ordered, onOpen, onOpenMap)
+            }
         }
     }
+}
+
+/** The chevron back to the map, which the system Back does too. */
+@Composable
+internal fun MedalsBack(onBack: () -> Unit) {
+    BackHandler(!LocalLeaving.current, onBack)
+    IconAction("back", "Back to map", onBack, Modifier.padding(start = Space.m, top = Space.xs))
 }
 
 /** The title and the count. At large text sizes the count goes under the title, so neither is broken in two. */
@@ -124,7 +147,23 @@ internal fun Tabs(
     onTab: (Int) -> Unit,
 ) {
     val colors = LakbayTheme.colors
-    Row(Modifier.fillMaxWidth().padding(start = Space.xxl, end = Space.xxl, top = 10.dp)) {
+    val still = reducedMotion()
+    val at by animateFloatAsState(
+        active.toFloat(),
+        if (still) snap() else tween(Motion.TAB_MS, easing = Motion.smooth),
+        label = "underline",
+    )
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = Space.xxl, end = Space.xxl, top = 10.dp)
+            .drawWithContent {
+                drawContent()
+                val line = 3.dp.toPx()
+                val width = size.width / TABS.size
+                drawRect(colors.tabIndicator, Offset(width * at, size.height - line), Size(width, line))
+            },
+    ) {
         TABS.forEachIndexed { index, title ->
             val on = index == active
             Box(
@@ -133,19 +172,7 @@ internal fun Tabs(
                     .heightIn(min = 48.dp)
                     .focusRing()
                     .clickable(role = Role.Tab) { onTab(index) }
-                    .semantics { selected = on }
-                    .drawBehind {
-                        if (on) {
-                            val line = 3.dp.toPx()
-                            drawRect(
-                                colors.tabIndicator,
-                                topLeft =
-                                    androidx.compose.ui.geometry
-                                        .Offset(0f, size.height - line),
-                                size = Size(size.width, line),
-                            )
-                        }
-                    },
+                    .semantics { selected = on },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

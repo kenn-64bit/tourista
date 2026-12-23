@@ -44,6 +44,8 @@ import ph.lakbay.medals.ui.components.Heading
 import ph.lakbay.medals.ui.components.LakbayButton
 import ph.lakbay.medals.ui.components.LakbayTextField
 import ph.lakbay.medals.ui.components.LinkButton
+import ph.lakbay.medals.ui.components.LocalLeaving
+import ph.lakbay.medals.ui.components.PageTransition
 import ph.lakbay.medals.ui.components.Toast
 import ph.lakbay.medals.ui.components.ToastHost
 import ph.lakbay.medals.ui.components.ToastKind
@@ -51,6 +53,18 @@ import ph.lakbay.medals.ui.components.ToastState
 import ph.lakbay.medals.ui.theme.LakbayTheme
 import ph.lakbay.medals.ui.theme.LakbayType
 import ph.lakbay.medals.ui.theme.Space
+
+private data class Shown(
+    val welcome: Boolean,
+    val state: AuthState,
+)
+
+private fun depthOf(screen: AuthScreen) =
+    when (screen) {
+        AuthScreen.SIGN_IN, AuthScreen.CREATE_ACCOUNT -> 1
+        AuthScreen.EMAIL_CODE, AuthScreen.FORGOT_PASSWORD -> 2
+        AuthScreen.NEW_PASSWORD -> 3
+    }
 
 /** Only the screen, email and notice survive a rotation. Passwords and codes are never saved. */
 private val AuthStateSaver: Saver<AuthState, Any> =
@@ -102,34 +116,43 @@ fun AuthHost(
         }
     }
 
-    if (welcome) {
-        WelcomeScreen(initialNotice, { go(AuthScreen.CREATE_ACCOUNT) }, { go(AuthScreen.SIGN_IN) })
-        return
-    }
-    BackHandler(onBack = back)
+    BackHandler(enabled = !welcome && !LocalLeaving.current, onBack = back)
 
-    when (state.screen) {
-        AuthScreen.SIGN_IN -> {
-            SignInScreen(state, busy, go, back) { email, pw -> run(false) { flow.signIn(it, email, pw) } }
+    PageTransition(
+        Shown(welcome, state),
+        depth = { if (it.welcome) 0 else depthOf(it.state.screen) },
+        key = { if (it.welcome) null else it.state.screen },
+    ) { shown ->
+        if (shown.welcome) {
+            WelcomeScreen(initialNotice, { go(AuthScreen.CREATE_ACCOUNT) }, { go(AuthScreen.SIGN_IN) })
+            return@PageTransition
         }
-
-        AuthScreen.CREATE_ACCOUNT -> {
-            CreateAccountScreen(state, busy, go, back) { name, email, pw ->
-                // The design has one password box, so it stands for both of the flow's.
-                run(true) { flow.createAccount(it, name, email, pw, pw) }
+        val page = shown.state
+        when (page.screen) {
+            AuthScreen.SIGN_IN -> {
+                SignInScreen(page, busy, go, back) { email, pw -> run(false) { flow.signIn(it, email, pw) } }
             }
-        }
 
-        AuthScreen.EMAIL_CODE -> {
-            EmailCodeScreen(state, busy, back) { code -> run(true) { flow.confirmEmail(it, code) } }
-        }
+            AuthScreen.CREATE_ACCOUNT -> {
+                CreateAccountScreen(page, busy, go, back) { name, email, pw ->
+                    // The design has one password box, so it stands for both of the flow's.
+                    run(true) { flow.createAccount(it, name, email, pw, pw) }
+                }
+            }
 
-        AuthScreen.FORGOT_PASSWORD -> {
-            ForgotPasswordScreen(state, busy, back) { email -> run(false) { flow.requestReset(it, email) } }
-        }
+            AuthScreen.EMAIL_CODE -> {
+                EmailCodeScreen(page, busy, back) { code -> run(true) { flow.confirmEmail(it, code) } }
+            }
 
-        AuthScreen.NEW_PASSWORD -> {
-            NewPasswordScreen(state, busy, back) { code, pw -> run(false) { flow.resetPassword(it, code, pw, pw) } }
+            AuthScreen.FORGOT_PASSWORD -> {
+                ForgotPasswordScreen(page, busy, back) { email -> run(false) { flow.requestReset(it, email) } }
+            }
+
+            AuthScreen.NEW_PASSWORD -> {
+                NewPasswordScreen(page, busy, back) { code, pw ->
+                    run(false) { flow.resetPassword(it, code, pw, pw) }
+                }
+            }
         }
     }
 }

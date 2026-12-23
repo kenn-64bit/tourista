@@ -10,6 +10,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -61,8 +62,6 @@ private const val TAP_SLOP_DP = 14
 private const val EDGE_DP = 40
 private const val TOP_ROOM_DP = 180
 private const val BOTTOM_ROOM_DP = 360
-private const val COMPASS_TOP_DP = 116
-private const val COMPASS_SIDE_DP = 16
 
 /** A group of pins whose sheet is open: where it sits and which landmarks are in it. */
 data class PinGroup(
@@ -79,12 +78,29 @@ class MapHandle {
     /** Where the person left the map: latitude, longitude, zoom and bearing. Kept while other tabs are open. */
     var camera: List<Double> = emptyList()
 
+    /** Degrees the map is turned from north, for the compass button. */
+    var bearing by mutableFloatStateOf(0f)
+        internal set
+
     fun zoomIn() {
         map?.animateCamera(CameraUpdateFactory.zoomIn())
     }
 
     fun zoomOut() {
         map?.animateCamera(CameraUpdateFactory.zoomOut())
+    }
+
+    /** Faces north again and brings every landmark back into view. */
+    fun recenter(
+        entries: List<MedalEntry>,
+        density: Float,
+    ) {
+        val edge = (EDGE_DP * density).toInt()
+        val top = (TOP_ROOM_DP * density).toInt()
+        val bottom = (BOTTOM_ROOM_DP * density).toInt()
+        map?.animateCamera(
+            CameraUpdateFactory.newLatLngBounds(boundsFor(entries), 0.0, 0.0, edge, top, edge, bottom),
+        )
     }
 
     fun show(entry: MedalEntry) {
@@ -119,6 +135,8 @@ fun LandmarkMap(
             tune(ready, density)
             frame(ready, currentEntries, handle, density)
             listen(ready, density, { currentTap(it) }, { currentGroup(it) })
+            ready.addOnCameraMoveListener { handle.bearing = ready.cameraPosition.bearing.toFloat() }
+            handle.bearing = ready.cameraPosition.bearing.toFloat()
             ready.addOnCameraIdleListener {
                 val now = ready.cameraPosition
                 now.target?.let { handle.camera = listOf(it.latitude, it.longitude, now.zoom, now.bearing) }
@@ -203,8 +221,8 @@ private fun tune(
         // The credits have their own button on the screen.
         isLogoEnabled = false
         isAttributionEnabled = false
-        compassGravity = Gravity.TOP or Gravity.END
-        setCompassMargins(0, (COMPASS_TOP_DP * density).toInt(), (COMPASS_SIDE_DP * density).toInt(), 0)
+        // The screen has its own compass button, with the other map controls.
+        isCompassEnabled = false
     }
     map.gesturesManager.rotateGestureDetector.angleThreshold = ROTATE_START_DEGREES
 }
@@ -227,14 +245,7 @@ private fun frame(
         map.cameraPosition = position
         return
     }
-    val box = MapGeometry.boundsOf(entries.map { it.server.latitude to it.server.longitude })
-    // Nothing to frame yet: show the province.
-    val bounds =
-        if (box == null) {
-            LatLngBounds.from(OfflineArea.NORTH, OfflineArea.EAST, OfflineArea.SOUTH, OfflineArea.WEST)
-        } else {
-            LatLngBounds.from(box.north, box.east, box.south, box.west)
-        }
+    val bounds = boundsFor(entries)
     val edge = (EDGE_DP * density).toInt()
     map.moveCamera(
         CameraUpdateFactory.newLatLngBounds(
@@ -245,6 +256,16 @@ private fun frame(
             (BOTTOM_ROOM_DP * density).toInt(),
         ),
     )
+}
+
+private fun boundsFor(entries: List<MedalEntry>): LatLngBounds {
+    val box = MapGeometry.boundsOf(entries.map { it.server.latitude to it.server.longitude })
+    // Nothing to frame yet: show the province.
+    return if (box == null) {
+        LatLngBounds.from(OfflineArea.NORTH, OfflineArea.EAST, OfflineArea.SOUTH, OfflineArea.WEST)
+    } else {
+        LatLngBounds.from(box.north, box.east, box.south, box.west)
+    }
 }
 
 private fun listen(

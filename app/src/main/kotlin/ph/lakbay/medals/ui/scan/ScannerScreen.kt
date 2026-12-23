@@ -17,11 +17,16 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -65,16 +70,20 @@ import ph.lakbay.core.scan.ScanMessages
 import ph.lakbay.core.scan.ScanSquare
 import ph.lakbay.core.scan.ViewPoint
 import ph.lakbay.medals.ui.components.ButtonKind
+import ph.lakbay.medals.ui.components.IconAction
+import ph.lakbay.medals.ui.components.LocalLeaving
+import ph.lakbay.medals.ui.components.reducedMotion
+import ph.lakbay.medals.ui.components.sheetChange
 import ph.lakbay.medals.ui.reveal.MedalRevealScreen
 import ph.lakbay.medals.ui.reveal.RevealFacts
 import ph.lakbay.medals.ui.theme.FixedColors
 import ph.lakbay.medals.ui.theme.LightSystemBarIcons
+import ph.lakbay.medals.ui.theme.Space
 import java.time.ZoneId
 import java.util.concurrent.Executors
 
 private const val SNAP_MS = 220
 private const val AFTER_CANCEL_MS = 2_000L
-private const val MARKER_HELP = "Point the camera at the code on the marker"
 
 private sealed interface Phase {
     data object Idle : Phase
@@ -85,6 +94,11 @@ private sealed interface Phase {
         val icon: String,
         val title: String,
         val body: String?,
+    ) : Phase
+
+    /** The server said yes; the medal waits for the person to receive it. */
+    data class Scanned(
+        val facts: RevealFacts,
     ) : Phase
 
     data class Awarded(
@@ -116,7 +130,7 @@ private fun refusal(status: ClaimStatus?): Phase.Refused =
         }
 
         else -> {
-            Phase.Refused("error-circle", ScanMessages.reason(status), null)
+            Phase.Refused("error-circle", "Couldn’t scan this QR", ScanMessages.reason(status))
         }
     }
 
@@ -142,8 +156,8 @@ private fun revealFacts(
 }
 
 /**
- * The scanner (spec section 5, design section 8.3). At rest: a clear square, everything else greyed, no text, no
- * buttons; Back closes it. Only a code whose centre is inside the square counts. [onChanged] runs when the list
+ * The scanner (spec section 5, design section 8.3). At rest: a clear square, everything else greyed, no text, one
+ * close button. Only a code whose centre is inside the square counts. [onChanged] runs when the list
  * should be fetched again. [onClose] may carry a short message, and [onRevealDone] ends a successful scan.
  */
 @Composable
@@ -166,7 +180,15 @@ fun ScannerScreen(
         }
     LaunchedEffect(Unit) { if (!granted && !answered) ask.launch(PERMISSIONS) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { granted = hasPermissions(context) }
-    BackHandler { onClose(null) }
+    var phase by remember { mutableStateOf<Phase>(Phase.Idle) }
+    // Leaving after a good scan must still tell the person the medal is theirs.
+    val leave: () -> Unit = {
+        val won = phase as? Phase.Scanned
+        if (won != null) onRevealDone(won.facts.entry.id, false) else onClose(null)
+    }
+    // While the scanner slides away it must not act on Back or on what the camera still sees.
+    val leaving by rememberUpdatedState(LocalLeaving.current)
+    BackHandler(!leaving) { leave() }
     if (!granted) {
         if (answered) {
             MissingPermission(context) { onClose(null) }
@@ -178,7 +200,6 @@ fun ScannerScreen(
     }
 
     val scope = rememberCoroutineScope()
-    var phase by remember { mutableStateOf<Phase>(Phase.Idle) }
     (phase as? Phase.Awarded)?.let { won ->
         val id = won.facts.entry.id
         MedalRevealScreen(won.facts, onClose = { onRevealDone(id, false) }, onViewCase = { onRevealDone(id, true) })
@@ -225,7 +246,12 @@ fun ScannerScreen(
         raw: String,
         box: RectF,
     ) {
-        if (phase != Phase.Idle || System.currentTimeMillis() < quietUntil) return
+        if (leaving || phase != Phase.Idle || System.currentTimeMillis() < quietUntil) return
+        // Another app's code is refused on the phone: there is nothing to ask the server.
+        if (!QrParser.looksLikeLakbay(raw)) {
+            phase = refusal(ClaimStatus.INVALID)
+            return
+        }
         phase = Phase.Checking
         claim =
             scope.launch {
@@ -249,7 +275,7 @@ fun ScannerScreen(
                     return@launch
                 }
                 val facts = revealFacts(currentEntries, response.landmarkId.orEmpty(), collector)
-                if (facts == null) onClose("Medal added.") else phase = Phase.Awarded(facts)
+                if (facts == null) onClose("Medal added.") else phase = Phase.Scanned(facts)
             }
     }
 
@@ -267,34 +293,68 @@ fun ScannerScreen(
                     Unit
                 }
             }
-        when (val now = phase) {
-            Phase.Checking -> {
-                ScanHeader("Code found", torch, onTorch) { onClose(null) }
-                ScanSheet(
-                    icon = null,
-                    title = "Checking your code",
-                    body = "This can take up to 10 seconds on a weak signal. Keep Lakbay open.",
-                    button = "Cancel",
-                    onButton = ::cancel,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    kind = ButtonKind.SECOND,
-                )
-            }
+        if (phase == Phase.Idle) {
+            IconAction(
+                "close",
+                "Close scanner",
+                leave,
+                Modifier.statusBarsPadding().padding(horizontal = Space.m, vertical = Space.xs),
+                color = FixedColors.onScanner,
+            )
+        } else {
+            val caption =
+                when (phase) {
+                    Phase.Checking -> "Code found"
+                    is Phase.Refused -> "Failed to scan QR"
+                    else -> "Code accepted"
+                }
+            ScanHeader(caption, torch, onTorch, leave)
+        }
+        val still = reducedMotion()
+        AnimatedContent(
+            targetState = phase,
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            contentKey = { it::class },
+            contentAlignment = Alignment.BottomCenter,
+            transitionSpec = { sheetChange(still) },
+            label = "scan sheet",
+        ) { now ->
+            when (now) {
+                Phase.Checking -> {
+                    ScanSheet(
+                        icon = null,
+                        title = "Checking your code",
+                        body = "This can take up to 10 seconds on a weak signal. Keep Lakbay open.",
+                        button = "Cancel",
+                        onButton = ::cancel,
+                        kind = ButtonKind.SECOND,
+                    )
+                }
 
-            is Phase.Refused -> {
-                ScanHeader(MARKER_HELP, torch, onTorch) { onClose(null) }
-                ScanSheet(
-                    icon = now.icon,
-                    title = now.title,
-                    body = now.body,
-                    button = "Scan again",
-                    onButton = ::again,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
+                is Phase.Refused -> {
+                    ScanSheet(
+                        icon = now.icon,
+                        title = now.title,
+                        body = now.body,
+                        button = "Scan again",
+                        onButton = ::again,
+                    )
+                }
 
-            else -> {
-                Unit
+                is Phase.Scanned -> {
+                    ScanSheet(
+                        icon = "check",
+                        title = "QR scanned successfully",
+                        body = now.facts.entry.landmark.name,
+                        button = "Receive medal",
+                        onButton = { phase = Phase.Awarded(now.facts) },
+                    )
+                }
+
+                // Nothing under the camera. A new medal replaces the whole scanner with the reveal.
+                Phase.Idle, is Phase.Awarded -> {
+                    Spacer(Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -363,7 +423,7 @@ private fun CameraFeed(
                     val found = decode(reader, proxy)
                     val (vw, vh) = currentView
                     val square = currentSquare
-                    if (found != null && vw > 0 && square != null && QrParser.looksLikeLakbay(found.text)) {
+                    if (found != null && vw > 0 && square != null) {
                         val a = found.toView(found.left, found.top, vw, vh)
                         val b = found.toView(found.right, found.bottom, vw, vh)
                         val centre = ViewPoint((a.x + b.x) / 2f, (a.y + b.y) / 2f)

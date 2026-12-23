@@ -22,7 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import ph.lakbay.medals.LakbayApp
-import ph.lakbay.medals.ui.components.NoIndication
+import ph.lakbay.medals.ui.components.PressIndication
 
 private val LocalLakbayColors = staticCompositionLocalOf { LightColors }
 
@@ -140,7 +140,7 @@ fun LakbayTheme(content: @Composable () -> Unit) {
         MaterialTheme(colorScheme = materialColors(colors), typography = MaterialType) {
             CompositionLocalProvider(
                 LocalRippleConfiguration provides null,
-                LocalIndication provides NoIndication,
+                LocalIndication provides PressIndication,
                 content = content,
             )
         }

@@ -1,7 +1,13 @@
 package ph.lakbay.medals.ui.components
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -10,6 +16,7 @@ import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -24,7 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -82,34 +88,64 @@ fun ToastHost(
     state: ToastState,
     modifier: Modifier = Modifier,
 ) {
-    val toast = state.current ?: return
-    val colors = LakbayTheme.colors
+    val toast = state.current
     val still = reducedMotion()
     var held by remember(toast) { mutableStateOf(false) }
-    val enter = remember(toast) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(toast) { enter.animateTo(1f, tween(Motion.TOAST_IN_MS, easing = Motion.toastIn)) }
+    // The timer belongs to the toast on show, never to one that is leaving.
     LaunchedEffect(toast, held) {
-        val millis = toast.kind.millis
+        val millis = toast?.kind?.millis
         if (millis != null && !held) {
             delay(millis)
             state.dismiss()
         }
     }
+    AnimatedContent(
+        targetState = toast,
+        modifier = modifier,
+        contentAlignment = Alignment.BottomCenter,
+        label = "toast",
+        transitionSpec = {
+            val enter = tween<Float>(Motion.TOAST_IN_MS, easing = Motion.toastIn)
+            val exit = tween<Float>(Motion.TOAST_OUT_MS, easing = Motion.toastOut)
+            ContentTransform(
+                if (still) {
+                    EnterTransition.None
+                } else {
+                    fadeIn(enter) + slideInVertically(tween(Motion.TOAST_IN_MS, easing = Motion.toastIn)) { it / 4 }
+                },
+                if (still) ExitTransition.None else fadeOut(exit),
+                sizeTransform = null,
+            )
+        },
+    ) { shown ->
+        if (shown == null) {
+            Spacer(Modifier.fillMaxWidth())
+        } else {
+            ToastRow(shown, state, live = shown === state.current) { held = it }
+        }
+    }
+}
+
+@Composable
+private fun ToastRow(
+    toast: Toast,
+    state: ToastState,
+    live: Boolean,
+    onHeld: (Boolean) -> Unit,
+) {
+    val colors = LakbayTheme.colors
     Row(
-        modifier
+        Modifier
             .padding(horizontal = 16.dp, vertical = 16.dp)
             .fillMaxWidth()
-            .graphicsLayer {
-                alpha = enter.value
-                translationY = (1f - enter.value) * 16.dp.toPx()
-            }.defaultMinSize(minHeight = 60.dp)
+            .defaultMinSize(minHeight = 60.dp)
             .background(colors.toastBackground, RoundedCornerShape(Corners.control))
             .pointerInput(toast) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                    held = true
+                    onHeld(true)
                     waitForUpOrCancellation()
-                    held = false
+                    onHeld(false)
                 }
             }.semantics { liveRegion = LiveRegionMode.Polite }
             .padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
@@ -132,8 +168,10 @@ fun ToastHost(
             LinkButton(
                 it,
                 {
-                    state.dismiss()
-                    toast.onAction()
+                    if (live) {
+                        state.dismiss()
+                        toast.onAction()
+                    }
                 },
                 color = colors.toastAction,
                 style = LakbayType.label.copy(fontWeight = FontWeight.Bold),
@@ -142,7 +180,7 @@ fun ToastHost(
         Box(
             Modifier
                 .size(44.dp)
-                .clickable(role = Role.Button) { state.dismiss() }
+                .clickable(enabled = live, role = Role.Button) { state.dismiss() }
                 .semantics { contentDescription = "Dismiss" },
             contentAlignment = Alignment.Center,
         ) {

@@ -39,9 +39,11 @@ private val LOADING_HEXAGONS = listOf(true, false, true, false, false, true)
 @Composable
 fun MedalsLoading(
     tab: Int,
+    onBack: (() -> Unit)? = null,
     onTab: (Int) -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
+        if (onBack != null) MedalsBack(onBack)
         MedalsHeader("Loading medals")
         ProgressMarkers(
             LandmarkCatalogue.landmarks.map { it.shape },

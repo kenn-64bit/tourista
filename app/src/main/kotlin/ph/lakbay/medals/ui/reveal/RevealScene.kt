@@ -15,6 +15,7 @@ import androidx.core.graphics.withSave
 import androidx.core.graphics.withTranslation
 import org.json.JSONArray
 import ph.lakbay.core.reveal.ConfettiPath
+import ph.lakbay.core.reveal.RaySway
 import ph.lakbay.core.reveal.RevealTimeline
 import ph.lakbay.medals.ui.components.SvgDrawing
 import kotlin.math.PI
@@ -30,6 +31,18 @@ private const val ITEM_LEFT = 153f
 private const val ITEM_TOP = 392f
 private const val ITEM_RIM = 2f
 private const val RIM_COPIES = 16
+
+private const val RAY_X = 195f
+private const val RAY_Y = 246f
+
+/** One spike of the ring behind the medal: its tip and the two corners of its base. */
+private class Ray(
+    val points: FloatArray,
+    val color: Int,
+)
+
+/** The scenery behind the medal, except the spikes, fades over this long once the medal has landed. */
+private const val SCENERY_FADE_SECONDS = 0.4f
 
 private class Piece(
     val shape: String,
@@ -59,6 +72,8 @@ class RevealScene(
 ) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val pieces = readConfetti()
+    private val rays = readRays()
+    private val spikePath = Path()
     private val hexagon =
         Path().apply {
             // Six corners of a hexagon in a box of 1 by 1, point up.
@@ -126,43 +141,82 @@ class RevealScene(
         }
     }
 
-    /** Everything behind the big medal. */
+    /** Everything behind the big medal. The spikes stay, and [seconds] keeps them moving. */
     fun stage(
         canvas: Canvas,
         t: Float,
+        seconds: Float,
     ) = with(canvas) {
         drawColor(colors.background)
-        art("stage-1-panels").draw(this, FRAME_WIDTH)
+        // Once everything has landed, the rest of the scenery leaves.
+        val scenery = (1f - (t - RevealTimeline.READY) / SCENERY_FADE_SECONDS).coerceIn(0f, 1f)
+        if (scenery > 0f) faded(scenery) { art("stage-1-panels").draw(this, FRAME_WIDTH) }
+        spikes(this, t, seconds)
+        if (scenery == 0f) return@with
+        faded(scenery) {
+            layer(
+                "stage-3-floor-shadow",
+                alpha = RevealTimeline.floorAlpha.at(t),
+                wide = RevealTimeline.floorWide.at(t),
+                pivotX = 195f,
+                pivotY = 408f,
+            )
+            layer(
+                "stage-4-speed-lines",
+                alpha = RevealTimeline.speedAlpha.at(t),
+                dy = RevealTimeline.speedY.at(t) * FRAME_HEIGHT,
+            )
+            val spike = RevealTimeline.spikeScale.at(t)
+            layer(
+                "stage-5-focus-spikes",
+                alpha = RevealTimeline.spikeAlpha.at(t),
+                wide = spike,
+                tall = spike,
+                pivotX = 195f,
+                pivotY = 240f,
+            )
+        }
+    }
+
+    private fun spikes(
+        canvas: Canvas,
+        t: Float,
+        seconds: Float,
+    ) {
         val burst = RevealTimeline.burstScale.at(t)
-        layer(
-            "stage-2-rays",
-            wide = burst,
-            tall = burst,
-            turn = RevealTimeline.burstTurn.at(t),
-            pivotX = 195f,
-            pivotY = 246f,
-        )
-        layer(
-            "stage-3-floor-shadow",
-            alpha = RevealTimeline.floorAlpha.at(t),
-            wide = RevealTimeline.floorWide.at(t),
-            pivotX = 195f,
-            pivotY = 408f,
-        )
-        layer(
-            "stage-4-speed-lines",
-            alpha = RevealTimeline.speedAlpha.at(t),
-            dy = RevealTimeline.speedY.at(t) * FRAME_HEIGHT,
-        )
-        val spike = RevealTimeline.spikeScale.at(t)
-        layer(
-            "stage-5-focus-spikes",
-            alpha = RevealTimeline.spikeAlpha.at(t),
-            wide = spike,
-            tall = spike,
-            pivotX = 195f,
-            pivotY = 240f,
-        )
+        if (burst <= 0f) return
+        paint.reset()
+        paint.isAntiAlias = true
+        canvas.withTranslation(RAY_X, RAY_Y) {
+            rotate(RevealTimeline.burstTurn.at(t) + RaySway.turn(seconds))
+            scale(burst, burst)
+            rays.forEachIndexed { index, ray ->
+                val reach = RaySway.reach(index, seconds)
+                val (tipX, tipY) = ray.points[2] to ray.points[3]
+                spikePath.rewind()
+                spikePath.moveTo(ray.points[0] - RAY_X, ray.points[1] - RAY_Y)
+                spikePath.lineTo((tipX - RAY_X) * reach, (tipY - RAY_Y) * reach)
+                spikePath.lineTo(ray.points[4] - RAY_X, ray.points[5] - RAY_Y)
+                spikePath.close()
+                paint.color = ray.color
+                drawPath(spikePath, paint)
+            }
+        }
+    }
+
+    /** The spikes are read from their drawing, so each can be stretched on its own. */
+    private fun readRays(): List<Ray> {
+        val svg =
+            context.assets
+                .open("art/reveal/${if (dark) "dark" else "light"}/stage-2-rays.svg")
+                .bufferedReader()
+                .use { it.readText() }
+        return Regex("""<polygon points="([^"]+)" fill="(#[0-9A-Fa-f]{6})"""")
+            .findAll(svg)
+            .map { found ->
+                val (points, color) = found.destructured
+                Ray(points.split(' ', ',').map { it.toFloat() }.toFloatArray(), color.toColorInt())
+            }.toList()
     }
 
     /** The glints and confetti, above the medal and behind the text. */
