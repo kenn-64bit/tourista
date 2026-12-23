@@ -25,6 +25,13 @@ import ph.lakbay.core.api.SignUpOutcome
 import ph.lakbay.core.api.StationSetup
 import java.util.UUID
 
+/** The connection the demo pretends to have. */
+enum class DemoNetwork { NORMAL, SLOW, OFFLINE }
+
+private class NextScan(
+    val status: ClaimStatus?,
+)
+
 /**
  * Debug-only stand-in for the server, so the app can be tried with no account and no network.
  *
@@ -48,6 +55,35 @@ class DemoBackend(
     private var state: DemoState = store.load()?.let { DemoState.deserialize(it) } ?: DemoState.fresh()
 
     private fun save() = store.save(state.serialize())
+
+    /** How the pretend server behaves. Not saved: a restart goes back to normal. */
+    @Volatile
+    var network = DemoNetwork.NORMAL
+
+    private var nextScan: NextScan? = null
+
+    /** Waits or fails the way a poor connection would. Never called while holding the lock. */
+    private fun connect(): ApiResult.Failure? {
+        val now = network
+        if (now == DemoNetwork.SLOW) Thread.sleep(SLOW_MS)
+        return if (now == DemoNetwork.OFFLINE) ApiResult.Failure(ApiError.NETWORK) else null
+    }
+
+    /** Fixes the answer to the next scan only. A null [status] means the connection drops. */
+    @Synchronized
+    fun answerNextScan(status: ClaimStatus?) {
+        nextScan = NextScan(status)
+    }
+
+    /** Gives the signed-in account exactly these medals. */
+    @Synchronized
+    fun setEarned(landmarkIds: Set<String>) {
+        val me = state.signedInUserId ?: return
+        val before = state.earned[me].orEmpty()
+        val now = clock.nowMillis()
+        state.earned[me] = landmarkIds.associateWith { before[it] ?: now }.toMutableMap()
+        save()
+    }
 
     // ------------------------------------------------------------------ demo controls (not part of LakbayApi)
 
@@ -188,8 +224,10 @@ class DemoBackend(
     private fun regionOn(id: String) = state.regionEnabled[id] ?: true
 
     /** The same visibility rules as the server: open landmarks plus any whose medal you hold; admins see all. */
+    override fun catalogue(): ApiResult<Catalogue> = connect() ?: readCatalogue()
+
     @Synchronized
-    override fun catalogue(): ApiResult<Catalogue> {
+    private fun readCatalogue(): ApiResult<Catalogue> {
         val me = account(state.signedInUserId) ?: return ApiResult.Failure(ApiError.NOT_SIGNED_IN)
         val mine = state.earned[me.userId].orEmpty()
         val landmarks =
@@ -245,8 +283,29 @@ class DemoBackend(
         }
     }
 
-    @Synchronized
     override fun claimMedal(
+        payload: String,
+        fix: Fix?,
+    ): ApiResult<ClaimResponse> = connect() ?: scriptedClaim(payload) ?: decideClaim(payload, fix)
+
+    /** The one-time answer, if one was set. It skips the rules and the rate limit. */
+    @Synchronized
+    private fun scriptedClaim(payload: String): ApiResult<ClaimResponse>? {
+        val next = nextScan ?: return null
+        val me = account(state.signedInUserId) ?: return null
+        nextScan = null
+        val status = next.status ?: return ApiResult.Failure(ApiError.NETWORK)
+        val landmarkId = QrParser.parse(payload)?.let { DemoCodes.station(it.stationId)?.landmarkId }
+        if (status == ClaimStatus.AWARDED && landmarkId != null) {
+            state.earned.getOrPut(me.userId) { mutableMapOf() }.putIfAbsent(landmarkId, clock.nowMillis())
+            save()
+        }
+        val named = status == ClaimStatus.AWARDED || status == ClaimStatus.ALREADY_EARNED
+        return ApiResult.Ok(ClaimResponse(status, if (named) landmarkId else null))
+    }
+
+    @Synchronized
+    private fun decideClaim(
         payload: String,
         fix: Fix?,
     ): ApiResult<ClaimResponse> {
@@ -365,6 +424,7 @@ class DemoBackend(
         /** The code any demo email or password-reset step accepts. */
         const val CODE = "123456"
         const val DEMO_PAIRING_CODE = "DEMO-0000"
+        private const val SLOW_MS = 4_000L
         private const val MAX_NAME = 40
         private const val NEAR_METRES = 10.0
         private const val MANILA_LAT = 14.5995

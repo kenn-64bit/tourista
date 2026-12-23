@@ -3,6 +3,7 @@ package ph.lakbay.medals.ui.scan
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.RectF
 import android.net.Uri
@@ -69,6 +70,7 @@ import ph.lakbay.core.scan.ScanGeometry
 import ph.lakbay.core.scan.ScanMessages
 import ph.lakbay.core.scan.ScanSquare
 import ph.lakbay.core.scan.ViewPoint
+import ph.lakbay.medals.LakbayApp
 import ph.lakbay.medals.ui.components.ButtonKind
 import ph.lakbay.medals.ui.components.IconAction
 import ph.lakbay.medals.ui.components.LocalLeaving
@@ -280,6 +282,7 @@ fun ScannerScreen(
     }
 
     val latest by rememberUpdatedState(::onCode)
+    TestCodes(resting) { raw, box -> latest(raw, box) }
     Box(Modifier.fillMaxSize().background(FixedColors.scanner).onSizeChanged { view = it.width to it.height }) {
         CameraFeed(view, resting, { camera = it }) { raw, box -> latest(raw, box) }
         if (resting != null) ScanWindow(left.value, top.value, size.value)
@@ -356,6 +359,22 @@ fun ScannerScreen(
                     Spacer(Modifier.fillMaxWidth())
                 }
             }
+        }
+    }
+}
+
+/** Debug builds only: codes sent by the test tools go the same way as codes the camera reads. */
+@Composable
+private fun TestCodes(
+    square: ScanSquare?,
+    onCode: (String, RectF) -> Unit,
+) {
+    val app = LocalContext.current.applicationContext as LakbayApp
+    val latest by rememberUpdatedState(onCode)
+    LaunchedEffect(square) {
+        if (square == null || app.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return@LaunchedEffect
+        app.testCodes.collect {
+            latest(it, RectF(square.left, square.top, square.left + square.size, square.top + square.size))
         }
     }
 }
