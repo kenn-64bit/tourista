@@ -138,7 +138,7 @@ Animation:
 
 1. **Found:** the square snaps onto the QR.
 2. **Checking:** it curls into a blank bone-white medal that spins while the server checks.
-3. **Accepted:** the screen floods with that landmark's field colour, then dark green, and its medal flips in.
+3. **Accepted:** the medal reveal in `LAKBAY_DESIGN.md` section 7 plays: a box opens, then the landmark's medal drops in and turns, with confetti, its name and the collection count. With animations off, only the last frame shows.
 4. **Refused:** the blank medal shakes and a reason appears. It stays until the visitor taps a button, then the square returns.
 
 ## 6. QR format
