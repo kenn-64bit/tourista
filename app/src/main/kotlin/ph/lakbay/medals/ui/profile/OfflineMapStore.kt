@@ -122,13 +122,14 @@ class OfflineMapStore(
                 override fun onStatusChanged(status: OfflineRegionStatus) {
                     if (mine != attempt || progress == null) return
                     val network = context.getSystemService(ConnectivityManager::class.java)
-                    if (wifiOnly && network.isActiveNetworkMetered) {
-                        cancel()
-                        problem = "Wi-Fi was lost, so saving stopped."
-                    } else if (status.completedResourceSize > OfflineArea.MAX_BYTES) {
+                    if (status.completedResourceSize > OfflineArea.MAX_BYTES) {
                         fail(region)
                     } else if (status.isComplete) {
+                        // Before the network check: a map that has fully arrived is kept.
                         finish(region, status.completedResourceSize)
+                    } else if (wifiOnly && network.isActiveNetworkMetered) {
+                        cancel()
+                        problem = "Wi-Fi was lost, so saving stopped."
                     } else if (status.requiredResourceCount > 0) {
                         progress = (status.completedResourceCount * 100 / status.requiredResourceCount).toInt()
                     }
