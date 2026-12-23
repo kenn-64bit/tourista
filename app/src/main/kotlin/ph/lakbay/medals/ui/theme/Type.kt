@@ -23,7 +23,6 @@ private fun family(
 
 val Jost = family(R.font.jost, FontWeight.SemiBold)
 val Roboto = family(R.font.roboto, FontWeight.Normal, FontWeight.Medium, FontWeight.Bold)
-val SourceSerif = family(R.font.source_serif_4, FontWeight.Normal)
 
 private fun style(
     font: FontFamily,
@@ -71,5 +70,4 @@ object LakbayType {
     val error = text(FontWeight.Medium, 15, 20)
     val caption = text(FontWeight.Normal, 14, 20)
     val nav = text(FontWeight.Medium, 13, 18)
-    val article = style(SourceSerif, FontWeight.Normal, 19, 31)
 }

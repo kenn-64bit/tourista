@@ -139,7 +139,7 @@ Animation:
 1. **Found:** the square snaps onto the QR.
 2. **Checking:** it curls into a blank bone-white medal that spins while the server checks.
 3. **Accepted:** the screen floods with that landmark's field colour, then dark green, and its medal flips in.
-4. **Refused:** the blank medal shakes, a reason appears for 4 seconds, and the square returns.
+4. **Refused:** the blank medal shakes and a reason appears. It stays until the visitor taps a button, then the square returns.
 
 ## 6. QR format
 
