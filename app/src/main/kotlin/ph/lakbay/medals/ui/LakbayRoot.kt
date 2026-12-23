@@ -16,6 +16,7 @@ import kotlinx.coroutines.withContext
 import ph.lakbay.core.api.LakbayApi
 import ph.lakbay.core.api.Session
 import ph.lakbay.medals.ui.auth.AuthHost
+import ph.lakbay.medals.ui.components.TabTransition
 import ph.lakbay.medals.ui.shell.MainShell
 
 /**
@@ -30,6 +31,8 @@ fun LakbayRoot(
     var checked by remember { mutableStateOf(false) }
     var session by remember { mutableStateOf<Session?>(null) }
     var notice by rememberSaveable { mutableStateOf<String?>(null) }
+    // A new collector starts on the collection rather than the map.
+    var isNew by rememberSaveable { mutableStateOf(false) }
 
     // Counts sign-ins and sign-outs, so a session check that started earlier cannot overwrite a newer result.
     var epoch by remember { mutableIntStateOf(0) }
@@ -43,18 +46,21 @@ fun LakbayRoot(
 
     Surface(Modifier.fillMaxSize()) {
         if (!checked) return@Surface
-        val current = session
-        if (current == null) {
-            AuthHost(api, notice) {
-                epoch++
-                notice = null
-                session = it
-            }
-        } else {
-            MainShell(api, current.email, resumeTick) { next ->
-                epoch++
-                notice = next
-                session = null
+        // Signing in or out cross-fades. The leaving side keeps the session it had.
+        TabTransition(session, order = { 0 }, key = { it == null }) { current ->
+            if (current == null) {
+                AuthHost(api, notice) { signedIn, newAccount ->
+                    epoch++
+                    notice = null
+                    isNew = newAccount
+                    session = signedIn
+                }
+            } else {
+                MainShell(api, current.email, resumeTick, isNew) { next ->
+                    epoch++
+                    notice = next
+                    session = null
+                }
             }
         }
     }

@@ -43,6 +43,17 @@ kotlin {
     jvmToolchain(17)
 }
 
+// Local debug tools in the git-ignored devtools/ folder. A checkout without the folder builds as before.
+val devtools = rootProject.file("devtools")
+if (devtools.isDirectory) {
+    androidComponents {
+        onVariants(selector().withBuildType("debug")) { variant ->
+            variant.sources.kotlin?.addStaticSourceDirectory(devtools.resolve("kotlin").path)
+            variant.sources.manifests.addStaticManifestFile("../devtools/AndroidManifest.xml")
+        }
+    }
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(project(":platform"))

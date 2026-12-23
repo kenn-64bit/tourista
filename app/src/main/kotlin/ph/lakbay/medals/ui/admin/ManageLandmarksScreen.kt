@@ -9,13 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,8 +22,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +34,15 @@ import ph.lakbay.core.api.ApiResult
 import ph.lakbay.core.api.LakbayApi
 import ph.lakbay.core.api.StationSetup
 import ph.lakbay.core.auth.plainMessage
+import ph.lakbay.medals.ui.components.AlertBox
+import ph.lakbay.medals.ui.components.ButtonKind
+import ph.lakbay.medals.ui.components.Heading
+import ph.lakbay.medals.ui.components.IconAction
+import ph.lakbay.medals.ui.components.LakbayButton
+import ph.lakbay.medals.ui.components.LakbayDialog
+import ph.lakbay.medals.ui.theme.LakbayTheme
+import ph.lakbay.medals.ui.theme.LakbayType
+import ph.lakbay.medals.ui.theme.Space
 
 /**
  * Manage landmarks (spec section 5), for admins: a switch for each region and landmark, and Set up QR for each
@@ -86,15 +89,9 @@ fun ManageLandmarksScreen(
     }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Manage landmarks",
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            TextButton(onClick = onBack) { Text("Done") }
-        }
-        problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        IconAction("back", "Back to profile", onBack)
+        Heading("Manage landmarks", Modifier.padding(bottom = Space.s), style = LakbayType.titleMd)
+        problem?.let { AlertBox(it, Modifier.padding(bottom = Space.s)) }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             groups?.forEach { group ->
                 item(key = "region-${group.regionId}") {
@@ -110,8 +107,15 @@ fun ManageLandmarksScreen(
                             row.enabled,
                             !busy,
                         ) { on -> change { api.setLandmarkEnabled(row.id, on) } }
-                        OutlinedButton(onClick = { setupFor = row }, enabled = !busy) { Text("Set up QR") }
-                        HorizontalDivider(Modifier.padding(top = 8.dp))
+                        LakbayButton(
+                            "Set up QR",
+                            { setupFor = row },
+                            Modifier.padding(top = 4.dp),
+                            kind = ButtonKind.SECOND,
+                            ready = !busy,
+                            minHeight = 48.dp,
+                        )
+                        HorizontalDivider(Modifier.padding(top = 12.dp), color = LakbayTheme.colors.divider)
                     }
                 }
             }
@@ -134,11 +138,11 @@ private fun SwitchRow(
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = if (bold) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge)
+            Text(title, style = if (bold) LakbayType.fieldLabel else LakbayType.body)
             Text(
                 subtitle,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
+                color = LakbayTheme.colors.textSecondary,
+                style = LakbayType.caption,
             )
         }
         Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
@@ -187,42 +191,30 @@ private fun SetUpQrDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
-        title = { Text("Set up QR: ${row.name}") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                val made = result
-                when {
-                    made?.pairingCode != null -> {
-                        Text("Type this code into the tablet. It works once, within 24 hours.")
-                        Text(made.pairingCode.orEmpty(), style = MaterialTheme.typography.headlineMedium)
-                    }
-
-                    made?.printedCode != null -> {
-                        Text("Print this code as a QR sign for the landmark. It never changes.")
-                        Text(made.printedCode.orEmpty(), style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    else -> {
-                        OutlinedButton(
-                            { create(false) },
-                            Modifier.fillMaxWidth(),
-                            enabled = !busy,
-                        ) { Text("Pair a tablet") }
-                        OutlinedButton(
-                            { create(true) },
-                            Modifier.fillMaxWidth(),
-                            enabled = !busy,
-                        ) { Text("Printed sign") }
-                        OutlinedButton({ revoke() }, Modifier.fillMaxWidth(), enabled = !busy) {
-                            Text("Disconnect all", color = MaterialTheme.colorScheme.error)
-                        }
-                    }
+    LakbayDialog(onClose = { if (!busy) onClose() }) {
+        Column(verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Heading("Set up QR: ${row.name}", Modifier.padding(end = 48.dp), style = LakbayType.titleMd)
+            val ink = LakbayTheme.colors.textPrimary
+            val made = result
+            val wide = Modifier.fillMaxWidth()
+            when {
+                made?.pairingCode != null -> {
+                    Text("Type this code into the tablet. It works once, within 24 hours.", color = ink)
+                    Text(made.pairingCode.orEmpty(), style = LakbayType.titleLg, color = ink)
                 }
-                message?.let { Text(it, color = MaterialTheme.colorScheme.secondary) }
+
+                made?.printedCode != null -> {
+                    Text("Print this code as a QR sign for the landmark. It never changes.", color = ink)
+                    Text(made.printedCode.orEmpty(), style = LakbayType.caption, color = ink)
+                }
+
+                else -> {
+                    LakbayButton("Pair a tablet", { create(false) }, wide, ready = !busy)
+                    LakbayButton("Printed sign", { create(true) }, wide, kind = ButtonKind.SECOND, ready = !busy)
+                    LakbayButton("Disconnect all", { revoke() }, wide, kind = ButtonKind.DELETE, ready = !busy)
+                }
             }
-        },
-        confirmButton = { TextButton(enabled = !busy, onClick = onClose) { Text("Close") } },
-    )
+            message?.let { Text(it, color = LakbayTheme.colors.textSecondary) }
+        }
+    }
 }

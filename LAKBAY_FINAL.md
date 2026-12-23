@@ -130,16 +130,16 @@ The flag-free version is `01-aguinaldo-shrine-front-no-flag.png` in the artwork 
 
 ### Scanner
 
-- At rest it shows only a clear square in the centre, with everything outside it greyed out. No text or buttons. Back closes it.
-- Only a QR whose centre is inside the square counts. QR codes from other apps are ignored.
+- At rest it shows only a clear square in the centre, with everything outside it greyed out, and a close button at the top left. No text. Back also closes it.
+- Only a QR whose centre is inside the square counts. A QR from another app is refused as not a Lakbay code, without asking the server.
 - Camera and precise location are both required.
 
 Animation:
 
 1. **Found:** the square snaps onto the QR.
 2. **Checking:** it curls into a blank bone-white medal that spins while the server checks.
-3. **Accepted:** the screen floods with that landmark's field colour, then dark green, and its medal flips in.
-4. **Refused:** the blank medal shakes, a reason appears for 4 seconds, and the square returns.
+3. **Accepted:** the scanner says the QR was scanned successfully and offers **Receive medal**. That button plays the medal reveal in `LAKBAY_DESIGN.md` section 7: a box opens, then the landmark's medal drops in and turns, with confetti, its name and the collection count. With animations off, only the last frame shows.
+4. **Refused:** the blank medal shakes, "Failed to scan QR" and a reason appear. It stays until the visitor taps a button, then the square returns.
 
 ## 6. QR format
 
